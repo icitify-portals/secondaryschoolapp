@@ -60,6 +60,46 @@ export async function getK12OpsBootstrap() {
     }
 }
 
+function detectUnitSection(unit?: { type?: string | null; name?: string | null; settings?: string | null } | null): "secondary" | "nursery_primary" | "primary" | "nursery" | "all" {
+    if (!unit) return "all";
+    const settings = parseJsonSafe(unit.settings);
+    const explicit = String(settings?.schoolSection || "").toLowerCase().trim();
+    if (explicit === "secondary") return "secondary";
+    if (explicit === "nursery_primary") return "nursery_primary";
+    if (explicit === "primary") return "primary";
+    if (explicit === "nursery") return "nursery";
+
+    const combined = `${unit.type || ""} ${unit.name || ""}`.toLowerCase();
+    if (combined.includes("secondary") || combined.includes("high school") || combined.includes("college")) return "secondary";
+    if (combined.includes("nursery") && combined.includes("primary")) return "nursery_primary";
+    if (combined.includes("primary")) return "primary";
+    if (combined.includes("nursery")) return "nursery";
+    return "all";
+}
+
+function isSubjectAllowedForSection(code: string | null | undefined, section: "secondary" | "nursery_primary" | "primary" | "nursery" | "all"): boolean {
+    if (section === "all") return true;
+    const upper = String(code || "").toUpperCase();
+    const isPry = upper.includes("-PRY") || upper.endsWith("PRY");
+    const isNur = upper.includes("-NUR") || upper.endsWith("NUR");
+    const isSec = upper.includes("-SEC") || upper.includes("-JSS") || upper.includes("-SSS");
+
+    if (section === "secondary") {
+        // Secondary schools (e.g. Minaret) ONLY see Secondary subjects, never Primary/Nursery
+        return !isPry && !isNur;
+    }
+    if (section === "nursery_primary") {
+        return isPry || isNur || !isSec;
+    }
+    if (section === "primary") {
+        return isPry || (!isNur && !isSec);
+    }
+    if (section === "nursery") {
+        return isNur || (!isPry && !isSec);
+    }
+    return true;
+}
+
 /* ============================================================================
  * 2. SUBJECTS MANAGEMENT
  * ============================================================================ */
@@ -78,9 +118,15 @@ export async function listK12Subjects(unitId?: number) {
             .orderBy(asc(courses.name));
 
         let branchSubjectIds: number[] = [];
+        let filteredCourses = allCourses;
+
         if (unitId) {
             const [unit] = await db
-                .select({ settings: institutionalUnits.settings })
+                .select({
+                    name: institutionalUnits.name,
+                    type: institutionalUnits.type,
+                    settings: institutionalUnits.settings,
+                })
                 .from(institutionalUnits)
                 .where(eq(institutionalUnits.id, unitId))
                 .limit(1);
@@ -88,9 +134,11 @@ export async function listK12Subjects(unitId?: number) {
             branchSubjectIds = Array.isArray(settings?.curriculum?.subjectIds)
                 ? settings.curriculum.subjectIds
                 : [];
+            const section = detectUnitSection(unit);
+            filteredCourses = allCourses.filter((c) => isSubjectAllowedForSection(c.code, section));
         }
 
-        return { success: true, subjects: allCourses, branchSubjectIds };
+        return { success: true, subjects: filteredCourses, branchSubjectIds };
     } catch (error: any) {
         return { success: false, subjects: [], branchSubjectIds: [], error: error?.message };
     }
@@ -528,6 +576,36 @@ export async function assignTeacherRoles(data: {
 
         if ((data.mode === "subject" || data.mode === "both") && Array.isArray(data.subjectPairs)) {
             for (const pair of data.subjectPairs) {
+                // Enforce branch-section subject compatibility (e.g. only Secondary subjects for Minaret Secondary)
+                const [grpUnit] = await db
+                    .select({
+                        unitName: institutionalUnits.name,
+                        unitType: institutionalUnits.type,
+                        unitSettings: institutionalUnits.settings,
+                    })
+                    .from(studentGroups)
+                    .innerJoin(institutionalUnits, eq(studentGroups.unitId, institutionalUnits.id))
+                    .where(eq(studentGroups.id, pair.groupId))
+                    .limit(1);
+                const [subjRow] = await db
+                    .select({ code: courses.code, name: courses.name })
+                    .from(courses)
+                    .where(eq(courses.id, pair.courseId))
+                    .limit(1);
+                if (grpUnit && subjRow) {
+                    const sec = detectUnitSection({
+                        name: grpUnit.unitName,
+                        type: grpUnit.unitType,
+                        settings: grpUnit.unitSettings,
+                    });
+                    if (!isSubjectAllowedForSection(subjRow.code, sec)) {
+                        return {
+                            success: false,
+                            error: `"${subjRow.name} (${subjRow.code})" is not valid for ${grpUnit.unitName} (${grpUnit.unitType}). Please assign only matching section subjects.`,
+                        };
+                    }
+                }
+
                 const [existing] = await db
                     .select({ id: staffSubjectAssignments.id })
                     .from(staffSubjectAssignments)
@@ -569,7 +647,7 @@ export async function assignTeacherRoles(data: {
                         courseId: pair.courseId,
                         sessionId: data.sessionId,
                         semester: "1",
-                        role: "lecturer",
+                        role: "main" as any,
                         canGrade: true,
                     });
                 }

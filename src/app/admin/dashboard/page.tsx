@@ -47,8 +47,9 @@ export default async function AdminDashboardPage() {
     const activeUnitIdStr = cookieStore.get("activeUnitId")?.value;
     const activeUnitId = activeUnitIdStr ? Number(activeUnitIdStr) : null;
 
-    let activeBranchName = "All School Branches";
-    let activeBranchSection = "Nursery, Primary & Secondary";
+    let activeBranchName = "Minaret School";
+    let activeBranchSection = "Secondary School";
+    let isSecondaryOnly = true;
     let activeAcademicSession: any = null;
 
     let totalStudents = 0;
@@ -86,7 +87,7 @@ export default async function AdminDashboardPage() {
             activeUnitId
                 ? db.select({ value: count() }).from(studentGroups).where(eq(studentGroups.unitId, activeUnitId))
                 : db.select({ value: count() }).from(studentGroups),
-            db.select({ value: count() }).from(courses),
+            db.select({ code: courses.code }).from(courses),
             db.select({ value: count() }).from(users).where(eq(users.role, "parent" as any)),
             db.execute(sql`
                 SELECT
@@ -143,13 +144,25 @@ export default async function AdminDashboardPage() {
             if (matched) {
                 activeBranchName = matched.name;
                 activeBranchSection = matched.type || "School Branch";
+                isSecondaryOnly = `${matched.type || ""} ${matched.name || ""}`.toLowerCase().includes("secondary");
             }
+        } else {
+            isSecondaryOnly = true;
         }
 
         totalStudents = Number(studentCountRows[0]?.value || 0);
         totalTeachers = Number(teacherCountRows[0]?.value || 0);
         totalClassArms = Number(classCountRows[0]?.value || 0);
-        totalSubjects = Number(subjectCountRows[0]?.value || 0);
+        const allCourseCodes = (subjectCountRows as { code: string }[]) || [];
+        totalSubjects = isSecondaryOnly
+            ? allCourseCodes.filter((c) => {
+                  const u = String(c.code || "").toUpperCase();
+                  return !u.includes("-PRY") && !u.includes("-NUR");
+              }).length
+            : allCourseCodes.filter((c) => {
+                  const u = String(c.code || "").toUpperCase();
+                  return u.includes("-PRY") || u.includes("-NUR");
+              }).length;
         totalParents = Number(parentCountRows[0]?.value || 0);
 
         const bursaryRow = (bursaryRows[0] as any[])?.[0];
@@ -195,15 +208,15 @@ export default async function AdminDashboardPage() {
         },
         {
             name: "Class Arms",
-            subtitle: "Nursery, Primary & Secondary",
+            subtitle: isSecondaryOnly ? "JSS 1–3 & SSS 1–3 Arms" : "Nursery & Primary Arms",
             value: totalClassArms.toLocaleString(),
             icon: Layers,
             bg: "bg-gradient-to-br from-indigo-500 to-violet-600",
             href: "/admin/k12/setup",
         },
         {
-            name: "K-12 Subjects",
-            subtitle: "Primary & Secondary Curriculum",
+            name: isSecondaryOnly ? "Secondary Subjects" : "Nursery/Primary Subjects",
+            subtitle: isSecondaryOnly ? "JSS & SSS Curriculum" : "Nursery & Primary Curriculum",
             value: totalSubjects.toLocaleString(),
             icon: BookOpen,
             bg: "bg-gradient-to-br from-sky-500 to-blue-600",

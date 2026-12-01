@@ -26,7 +26,13 @@ function StudentsPageContent() {
     const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
-    const { isK12 } = useBranch();
+    const { isK12, activeBranch } = useBranch();
+    const isNurseryPrimaryBranch = Boolean(
+        activeBranch &&
+            (`${activeBranch.type || ""} ${activeBranch.name || ""}`.toLowerCase().includes("primary") ||
+                `${activeBranch.type || ""} ${activeBranch.name || ""}`.toLowerCase().includes("nursery")) &&
+            !`${activeBranch.type || ""} ${activeBranch.name || ""}`.toLowerCase().includes("secondary")
+    );
     const settings = { base_currency: "\u20A6" };
 
     const [students, setStudents] = useState<any[]>([]);
@@ -115,20 +121,23 @@ function StudentsPageContent() {
         { value: "pending_review", label: "Pending Review" },
     ];
 
-    const levels = [
-        { value: "1", label: "Primary 1" },
-        { value: "2", label: "Primary 2" },
-        { value: "3", label: "Primary 3" },
-        { value: "4", label: "Primary 4" },
-        { value: "5", label: "Primary 5" },
-        { value: "6", label: "Primary 6" },
-        { value: "7", label: "JSS 1" },
-        { value: "8", label: "JSS 2" },
-        { value: "9", label: "JSS 3" },
-        { value: "10", label: "SSS 1" },
-        { value: "11", label: "SSS 2" },
-        { value: "12", label: "SSS 3" },
-    ];
+    const levels = isNurseryPrimaryBranch
+        ? [
+              { value: "1", label: "Primary 1" },
+              { value: "2", label: "Primary 2" },
+              { value: "3", label: "Primary 3" },
+              { value: "4", label: "Primary 4" },
+              { value: "5", label: "Primary 5" },
+              { value: "6", label: "Primary 6" },
+          ]
+        : [
+              { value: "7", label: "JSS 1" },
+              { value: "8", label: "JSS 2" },
+              { value: "9", label: "JSS 3" },
+              { value: "10", label: "SSS 1" },
+              { value: "11", label: "SSS 2" },
+              { value: "12", label: "SSS 3" },
+          ];
 
     const hasExplicitStatus = searchParams.has("status");
     const effectiveStatus = levelIsGraduant ? undefined : (search.trim() && !hasExplicitStatus ? "all" : statusParam);
@@ -748,20 +757,13 @@ function StudentsPageContent() {
                     );
                 })}
                 <div className="h-5 w-px bg-slate-200 mx-1 hidden sm:block" />
-                {[
-                    { val: "7", label: "JSS 1" },
-                    { val: "8", label: "JSS 2" },
-                    { val: "9", label: "JSS 3" },
-                    { val: "10", label: "SSS 1" },
-                    { val: "11", label: "SSS 2" },
-                    { val: "12", label: "SSS 3" },
-                ].map((lvl) => {
-                    const isLvlSelected = levelParam === lvl.val;
+                {levels.map((lvl) => {
+                    const isLvlSelected = levelParam === lvl.value;
                     return (
                         <button
-                            key={lvl.val}
+                            key={lvl.value}
                             type="button"
-                            onClick={() => handleLevelChange(isLvlSelected ? "" : lvl.val)}
+                            onClick={() => handleLevelChange(isLvlSelected ? "" : lvl.value)}
                             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-sm ${
                                 isLvlSelected
                                     ? "bg-emerald-600 text-white shadow-emerald-200"
