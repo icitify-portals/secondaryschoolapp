@@ -21,14 +21,14 @@ export default function ActiveStudentsModal({ children, breakdown }: { children:
             </DialogTrigger>
             <DialogContent className="max-w-2xl max-h-[80vh] overflow-hidden flex flex-col bg-white">
                 <DialogHeader>
-                    <DialogTitle className="text-xl font-black text-slate-900">Active Students Breakdown</DialogTitle>
+                    <DialogTitle className="text-xl font-black text-slate-900">Students Breakdown by Class Arm</DialogTitle>
                 </DialogHeader>
                 <div className="overflow-y-auto mt-4">
                     <Table>
                         <TableHeader className="bg-slate-50 sticky top-0">
                             <TableRow>
-                                <TableHead className="font-bold text-slate-600">Programme Name</TableHead>
-                                <TableHead className="font-bold text-slate-600 text-right">Active Students</TableHead>
+                                <TableHead className="font-bold text-slate-600">Class Arm</TableHead>
+                                <TableHead className="font-bold text-slate-600 text-right">Students</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>

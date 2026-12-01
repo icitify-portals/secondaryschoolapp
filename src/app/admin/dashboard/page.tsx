@@ -2,209 +2,488 @@ import Link from "next/link";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import {
     Users,
-    Home,
     BookOpen,
     GraduationCap,
-    TrendingUp,
     AlertCircle,
     UserCheck,
     Shield,
     Brain,
     Wallet,
-    Landmark,
-    Award,
     Calendar,
     Settings2,
     ClipboardList,
-    Briefcase,
-    ShieldAlert,
     BookMarked,
-    ScrollText,
-    Zap,
     Activity,
-    Stethoscope
+    Building2,
+    Layers,
+    FileSpreadsheet,
+    FileText,
+    Bell,
+    QrCode,
+    Award,
+    UserPlus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { db } from "@/db/db";
-import { users, departments, programmes, courses, students, jambCandidates, admissionSessions, academicSessions, faculties, institutionalUnits } from "@/db/schema";
-import { count, eq, and, desc, sql, inArray } from "drizzle-orm";
+import {
+    users,
+    courses,
+    students,
+    studentGroups,
+    staffProfiles,
+    academicSessions,
+    institutionalUnits,
+    studentBills,
+    notifications,
+} from "@/db/schema";
+import { count, eq, desc, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import ActiveStudentsModal from "./_components/ActiveStudentsModal";
-import MatriculatedLettersBoard from "@/components/admissions/MatriculatedLettersBoard";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminDashboardPage() {
     const cookieStore = await cookies();
     const activeUnitIdStr = cookieStore.get("activeUnitId")?.value;
-    let isK12 = false;
-    if (activeUnitIdStr) {
-        const unitId = Number(activeUnitIdStr);
-        try {
-            const unitData = await db.select().from(institutionalUnits).where(eq(institutionalUnits.id, unitId)).limit(1);
-            if (unitData[0]?.academicTier === "k12") {
-                isK12 = true;
-            }
-        } catch (err) {
-            console.error("Dashboard failed to fetch branch academicTier:", err);
-        }
-    }
+    const activeUnitId = activeUnitIdStr ? Number(activeUnitIdStr) : null;
 
-    let statsData: any[] = Array.from({ length: 11 }, () => []);
-    let activeStudentsBreakdown: any[] = [];
+    let activeBranchName = "All School Branches";
+    let activeBranchSection = "Nursery, Primary & Secondary";
+    let activeAcademicSession: any = null;
+
+    let totalStudents = 0;
+    let totalTeachers = 0;
+    let totalClassArms = 0;
+    let totalSubjects = 0;
+    let totalBranches = 0;
+    let totalParents = 0;
+    let totalCollectedNgn = 0;
+    let pendingBillsCount = 0;
+    let classArmBreakdown: { programme: string; student_count: number }[] = [];
+    let branchSummary: { id: number; name: string; code: string; type: string; studentCount: number; classCount: number }[] = [];
+    let recentNotifs: { id: number; title: string; message: string; type: string; createdAt: Date | null }[] = [];
+
     try {
-        statsData = await Promise.all([
-            db.select({ value: count() }).from(students),
-            db.select({ value: count() }).from(departments),
-            db.select({ value: count() }).from(programmes),
-            db.select({ value: count() }).from(courses),
-            db.select({ value: count() }).from(jambCandidates),
-            db.select({ value: count() }).from(users).where(eq(users.role, 'staff')),
-            db.select({ value: count() }).from(admissionSessions).where(eq(admissionSessions.isActive, true)),
+        const [
+            sessionRows,
+            allUnits,
+            studentCountRows,
+            teacherCountRows,
+            classCountRows,
+            subjectCountRows,
+            parentCountRows,
+            bursaryRows,
+            breakdownRaw,
+            branchStatsRaw,
+            notifRows,
+        ] = await Promise.all([
             db.select().from(academicSessions).where(eq(academicSessions.isCurrent, true)).limit(1),
-            db.select({ value: count() }).from(faculties),
-            db.select({ value: count() }).from(students).where(eq(students.status, 'active')),
-            db.select({ value: count() }).from(students).where(inArray(students.status, ['nd_graduant', 'hnd_graduant'])),
+            db.select().from(institutionalUnits).where(eq(institutionalUnits.isActive, true)),
+            activeUnitId
+                ? db.select({ value: count() }).from(students).where(eq(students.unitId, activeUnitId))
+                : db.select({ value: count() }).from(students),
+            db.select({ value: count() }).from(staffProfiles),
+            activeUnitId
+                ? db.select({ value: count() }).from(studentGroups).where(eq(studentGroups.unitId, activeUnitId))
+                : db.select({ value: count() }).from(studentGroups),
+            db.select({ value: count() }).from(courses),
+            db.select({ value: count() }).from(users).where(eq(users.role, "parent" as any)),
+            db.execute(sql`
+                SELECT
+                    COALESCE(SUM(amount_paid), 0) AS total_collected,
+                    SUM(CASE WHEN status IN ('unpaid', 'partial') THEN 1 ELSE 0 END) AS pending_bills
+                FROM student_bills
+            `),
+            activeUnitId
+                ? db.execute(sql`
+                    SELECT COALESCE(sg.name, 'Unassigned') AS programme, COUNT(s.id) AS student_count
+                    FROM students s
+                    LEFT JOIN student_groups sg ON s.group_id = sg.id
+                    WHERE s.unit_id = ${activeUnitId}
+                    GROUP BY sg.id, sg.name
+                    ORDER BY COALESCE(sg.level, 999) ASC, sg.name ASC
+                `)
+                : db.execute(sql`
+                    SELECT COALESCE(sg.name, 'Unassigned') AS programme, COUNT(s.id) AS student_count
+                    FROM students s
+                    LEFT JOIN student_groups sg ON s.group_id = sg.id
+                    GROUP BY sg.id, sg.name
+                    ORDER BY COALESCE(sg.level, 999) ASC, sg.name ASC
+                `),
+            db.execute(sql`
+                SELECT
+                    iu.id,
+                    iu.name,
+                    iu.code,
+                    iu.type,
+                    (SELECT COUNT(*) FROM students s WHERE s.unit_id = iu.id) AS student_count,
+                    (SELECT COUNT(*) FROM student_groups sg WHERE sg.unit_id = iu.id) AS class_count
+                FROM institutional_units iu
+                WHERE iu.is_active = 1
+                ORDER BY iu.id ASC
+            `),
+            db
+                .select({
+                    id: notifications.id,
+                    title: notifications.title,
+                    message: notifications.message,
+                    type: notifications.type,
+                    createdAt: notifications.createdAt,
+                })
+                .from(notifications)
+                .orderBy(desc(notifications.createdAt))
+                .limit(6),
         ]);
 
-        const breakdownResult = await db.execute(sql`
-            SELECT p.name AS programme, COUNT(s.id) AS student_count 
-            FROM students s 
-            JOIN programmes p ON s.programme_id = p.id 
-            WHERE s.status = 'active' 
-            GROUP BY p.name 
-            ORDER BY student_count DESC
-        `);
-        activeStudentsBreakdown = breakdownResult[0] as any[];
+        activeAcademicSession = sessionRows[0] || null;
+        totalBranches = allUnits.length;
+
+        if (activeUnitId) {
+            const matched = allUnits.find((u) => u.id === activeUnitId);
+            if (matched) {
+                activeBranchName = matched.name;
+                activeBranchSection = matched.type || "School Branch";
+            }
+        }
+
+        totalStudents = Number(studentCountRows[0]?.value || 0);
+        totalTeachers = Number(teacherCountRows[0]?.value || 0);
+        totalClassArms = Number(classCountRows[0]?.value || 0);
+        totalSubjects = Number(subjectCountRows[0]?.value || 0);
+        totalParents = Number(parentCountRows[0]?.value || 0);
+
+        const bursaryRow = (bursaryRows[0] as any[])?.[0];
+        totalCollectedNgn = Number(bursaryRow?.total_collected || 0);
+        pendingBillsCount = Number(bursaryRow?.pending_bills || 0);
+
+        classArmBreakdown = ((breakdownRaw[0] as any[]) || []).map((r) => ({
+            programme: String(r.programme || "Unassigned"),
+            student_count: Number(r.student_count || 0),
+        }));
+
+        branchSummary = ((branchStatsRaw[0] as any[]) || []).map((r) => ({
+            id: Number(r.id),
+            name: String(r.name),
+            code: String(r.code),
+            type: String(r.type || "School Branch"),
+            studentCount: Number(r.student_count || 0),
+            classCount: Number(r.class_count || 0),
+        }));
+
+        recentNotifs = notifRows as any[];
     } catch (error) {
         console.error("Admin dashboard stats fetch error:", error);
     }
 
-    const activeAcademicSession = statsData[7]?.[0];
-    const facultyCount = statsData[8]?.[0]?.value?.toString() || "0";
-    const programmeCount = statsData[2]?.[0]?.value?.toString() || "0";
-    const totalStudentCount = statsData[0]?.[0]?.value?.toString() || "0";
-    const activeStudentCount = statsData[9]?.[0]?.value?.toString() || "0";
-    const graduatedStudentCount = statsData[10]?.[0]?.value?.toString() || "0";
-
     const adminStats = [
-        { name: "Total Enrolled", value: totalStudentCount, icon: Users, color: "text-slate-600", bg: "bg-gradient-to-br from-slate-500 to-slate-600", href: "/admin/students", colSpan: "md:col-span-1 xl:col-span-1" },
-        { name: "Active Students", value: activeStudentCount, icon: UserCheck, color: "text-emerald-600", bg: "bg-gradient-to-br from-emerald-500 to-emerald-600", href: "/admin/students?filter=active", colSpan: "md:col-span-1 xl:col-span-1" },
-        { name: "Graduated", value: graduatedStudentCount, icon: GraduationCap, color: "text-indigo-600", bg: "bg-gradient-to-br from-indigo-500 to-indigo-600", href: "/admin/students?filter=graduated", colSpan: "md:col-span-1 xl:col-span-1" },
-        { name: "Total Staff", value: statsData[5]?.[0]?.value?.toString() || "0", icon: Users, color: "text-emerald-600", bg: "bg-gradient-to-br from-emerald-500 to-emerald-600", href: "/admin/hr", colSpan: "md:col-span-1 xl:col-span-1" },
-        { name: "Faculties", value: facultyCount, icon: Award, color: "text-rose-600", bg: "bg-gradient-to-br from-rose-500 to-rose-600", href: "/admin/faculties", colSpan: "md:col-span-1 xl:col-span-1" },
-        { name: "Programmes", value: programmeCount, icon: BookOpen, color: "text-amber-600", bg: "bg-gradient-to-br from-amber-500 to-amber-600", href: "/admin/programmes", colSpan: "md:col-span-1 xl:col-span-1" },
-        { name: "Depts & Units", value: statsData[1]?.[0]?.value?.toString() || "0", icon: Home, color: "text-emerald-600", bg: "bg-gradient-to-br from-emerald-500 to-emerald-600", href: "/admin/departments", colSpan: "md:col-span-1 xl:col-span-1" },
-        { name: "Active Admissions", value: statsData[6]?.[0]?.value?.toString() || "0", icon: UserCheck, color: "text-purple-600", bg: "bg-gradient-to-br from-purple-500 to-purple-600", href: "/admin/admission", colSpan: "md:col-span-2 xl:col-span-2" },
+        {
+            name: "Total Students",
+            subtitle: "Click for Class Arm breakdown",
+            value: totalStudents.toLocaleString(),
+            icon: Users,
+            bg: "bg-gradient-to-br from-blue-600 to-indigo-600",
+            href: "/admin/k12/setup",
+            modal: true,
+        },
+        {
+            name: "Teaching Staff",
+            subtitle: "Subject & Class Teachers",
+            value: totalTeachers.toLocaleString(),
+            icon: UserCheck,
+            bg: "bg-gradient-to-br from-emerald-500 to-teal-600",
+            href: "/admin/k12/setup",
+        },
+        {
+            name: "Class Arms",
+            subtitle: "Nursery, Primary & Secondary",
+            value: totalClassArms.toLocaleString(),
+            icon: Layers,
+            bg: "bg-gradient-to-br from-indigo-500 to-violet-600",
+            href: "/admin/k12/setup",
+        },
+        {
+            name: "K-12 Subjects",
+            subtitle: "Primary & Secondary Curriculum",
+            value: totalSubjects.toLocaleString(),
+            icon: BookOpen,
+            bg: "bg-gradient-to-br from-sky-500 to-blue-600",
+            href: "/admin/k12/setup",
+        },
+        {
+            name: "School Branches",
+            subtitle: "Minaret & Arafat Campuses",
+            value: totalBranches.toLocaleString(),
+            icon: Building2,
+            bg: "bg-gradient-to-br from-cyan-600 to-blue-700",
+            href: "/admin/settings/units",
+        },
+        {
+            name: "Parents / Guardians",
+            subtitle: "Linked Portal Accounts",
+            value: totalParents.toLocaleString(),
+            icon: GraduationCap,
+            bg: "bg-gradient-to-br from-amber-500 to-orange-600",
+            href: "/admin/users",
+        },
+        {
+            name: "Fees Collected",
+            subtitle: `${pendingBillsCount.toLocaleString()} open bill(s)`,
+            value: `₦${totalCollectedNgn.toLocaleString()}`,
+            icon: Wallet,
+            bg: "bg-gradient-to-br from-emerald-600 to-green-700",
+            href: "/admin/k12/bursary",
+            colSpan: "sm:col-span-2",
+        },
     ];
+
+    const managementTools = [
+        {
+            title: "School Setup & Classes",
+            desc: "Students, Teachers, Subjects & Class Arms",
+            href: "/admin/k12/setup",
+            icon: Layers,
+            color: "bg-blue-600",
+        },
+        {
+            title: "Branch Settings & Deadlines",
+            desc: "Logos, Term Dates & Recording Deadlines",
+            href: "/admin/settings/units",
+            icon: Building2,
+            color: "bg-indigo-600",
+        },
+        {
+            title: "Bursary & School Fees",
+            desc: "Billing, Receipts, Discounts, Payroll & Gateways",
+            href: "/admin/k12/bursary",
+            icon: Wallet,
+            color: "bg-emerald-600",
+        },
+        {
+            title: "Master Broadsheet",
+            desc: "A1–F9 Analytics, PDF/Excel & Promotions",
+            href: "/admin/k12/broadsheet",
+            icon: FileSpreadsheet,
+            color: "bg-violet-600",
+        },
+        {
+            title: "Report Cards & Dossiers",
+            desc: "Termly Report Sheets & Custom Templates",
+            href: "/admin/k12/reports",
+            icon: FileText,
+            color: "bg-sky-600",
+        },
+        {
+            title: "Digital C.A. Sheet",
+            desc: "Subject Scores & Affective Domain Marks",
+            href: "/staff/ca-sheet",
+            icon: ClipboardList,
+            color: "bg-cyan-600",
+        },
+        {
+            title: "E-Attendance (QR)",
+            desc: "Live Clock-In/Out Scanner & Parent Alerts",
+            href: "/admin/e-attendance",
+            icon: QrCode,
+            color: "bg-teal-600",
+        },
+        {
+            title: "Notification Center",
+            desc: "In-App Alerts & School-Wide Broadcasts",
+            href: "/notifications",
+            icon: Bell,
+            color: "bg-amber-600",
+        },
+        {
+            title: "CBT & Quizzes",
+            desc: "Online Tests & Automated Grading",
+            href: "/admin/cbt",
+            icon: Brain,
+            color: "bg-purple-600",
+        },
+        {
+            title: "Admissions Desk",
+            desc: "New Pupil Applications & Screening",
+            href: "/admin/admission",
+            icon: UserPlus,
+            color: "bg-rose-600",
+        },
+        {
+            title: "User Management",
+            desc: "Manage Staff, Students, Parents & Bulk Import",
+            href: "/admin/users",
+            icon: Users,
+            color: "bg-slate-700",
+        },
+        {
+            title: "Timetable & Calendar",
+            desc: "Class Timetables & Academic Sessions",
+            href: "/admin/academics/timetable",
+            icon: Calendar,
+            color: "bg-orange-500",
+        },
+        {
+            title: "Grading & Honours",
+            desc: "Primary & Secondary WAEC A1–F9 Scales",
+            href: "/admin/settings/grading",
+            icon: Award,
+            color: "bg-blue-700",
+        },
+        {
+            title: "RBAC Permissions",
+            desc: "Roles & Staff Access Control",
+            href: "/admin/rbac",
+            icon: Shield,
+            color: "bg-slate-900",
+        },
+        {
+            title: "Portal Settings",
+            desc: "General Site & Security Configuration",
+            href: "/admin/settings/portal",
+            icon: Settings2,
+            color: "bg-slate-600",
+        },
+        {
+            title: "Subject Manager",
+            desc: "Manage Primary & Secondary Subjects",
+            href: "/admin/courses",
+            icon: BookMarked,
+            color: "bg-indigo-500",
+        },
+    ];
+
     return (
         <div className="p-4 md:p-6 max-w-[1600px] w-full mx-auto space-y-6">
             {!activeAcademicSession && (
-                <div className="p-4 bg-rose-50 border border-rose-200 rounded-3xl flex items-center gap-4 text-rose-700 animate-pulse shadow-sm">
+                <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center gap-4 text-rose-700 shadow-sm">
                     <AlertCircle className="w-5 h-5 flex-shrink-0" />
                     <div>
-                        <p className="font-black uppercase text-xs tracking-widest">System Warning: Primary Session Missing</p>
-                        <p className="text-sm font-medium">No academic session is currently set as "Primary". This may prevent students from registering or viewing portal data. <Link href="/admin/settings/portal" className="underline font-black">Fix now</Link></p>
+                        <p className="font-black uppercase text-xs tracking-widest">
+                            System Notice: No Active Academic Session
+                        </p>
+                        <p className="text-sm font-medium">
+                            Please set the current academic session in{" "}
+                            <Link href="/admin/settings/portal" className="underline font-black">
+                                Portal Settings
+                            </Link>
+                            .
+                        </p>
                     </div>
                 </div>
             )}
-            
-            {/* Bento Header */}
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-slate-900 p-8 rounded-[2rem] shadow-xl text-white">
+
+            {/* Header Banner */}
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 p-6 md:p-8 rounded-3xl shadow-xl text-white">
                 <div>
-                    <h2 className="text-4xl font-black tracking-tighter">Admin Command Center</h2>
-                    <p className="text-slate-400 font-medium text-sm mt-1 max-w-lg leading-relaxed">System-wide monitoring, academic configurations, and administrative oversight.</p>
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/20 border border-blue-400/30 text-blue-200 text-xs font-bold mb-2">
+                        <Building2 className="w-3.5 h-3.5" />
+                        {activeBranchName} · {activeBranchSection}
+                    </div>
+                    <h2 className="text-2xl md:text-4xl font-black tracking-tight">
+                        School Admin Command Center
+                    </h2>
+                    <p className="text-slate-300 font-medium text-xs md:text-sm mt-1 max-w-xl leading-relaxed">
+                        Nursery, Primary &amp; Secondary operations — live enrollment, class arms, teaching staff, bursary collections, and branch oversight.
+                    </p>
                 </div>
-                <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap md:flex-col gap-2.5">
                     {activeAcademicSession && (
-                        <div className="px-4 py-2 bg-indigo-500/20 text-indigo-300 rounded-2xl border border-indigo-500/30 flex items-center gap-2">
+                        <div className="px-4 py-2 bg-blue-500/20 text-blue-200 rounded-2xl border border-blue-400/30 flex items-center gap-2">
                             <Calendar className="w-4 h-4" />
-                            <span className="text-xs font-black uppercase tracking-widest">Active Session: {activeAcademicSession.name}</span>
+                            <span className="text-xs font-black uppercase tracking-wider">
+                                Session: {activeAcademicSession.name}
+                            </span>
                         </div>
                     )}
-                    <div className="px-4 py-2 bg-white/10 backdrop-blur-md text-emerald-400 rounded-2xl border border-white/10 flex items-center gap-2">
+                    <div className="px-4 py-2 bg-white/10 backdrop-blur-md text-emerald-300 rounded-2xl border border-white/10 flex items-center gap-2">
                         <Activity className="w-4 h-4 animate-pulse" />
-                        <span className="text-xs font-black uppercase tracking-widest">System Stable</span>
+                        <span className="text-xs font-black uppercase tracking-wider">
+                            Portal Online &amp; Synced
+                        </span>
                     </div>
                 </div>
             </div>
 
-            {/* Bento Grid: Overview Stats */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 auto-rows-[140px]">
-                {adminStats.map((stat, idx) => {
+            {/* K-12 Overview Stats Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {adminStats.map((stat) => {
                     const CardElement = (
-                        <Card className="border-none shadow-sm hover:shadow-xl transition-all duration-300 h-full w-full overflow-hidden relative group rounded-3xl bg-white">
-                            <div className={cn("absolute inset-0 opacity-[0.03] group-hover:opacity-10 transition-opacity z-0", stat.bg)} />
-                            <CardContent className="p-6 h-full flex flex-col justify-center relative z-10">
-                                <div className="flex items-center gap-5">
-                                    <div className={cn("p-4 rounded-[1.25rem] shadow-sm text-white", stat.bg)}>
-                                        <stat.icon className="w-6 h-6 group-hover:scale-110 transition-transform" />
-                                    </div>
-                                    <div>
-                                        <p className="text-xs font-black text-slate-400 tracking-widest uppercase mb-1">{stat.name}</p>
-                                        <h3 className={cn("font-black text-slate-900 tracking-tighter", stat.colSpan.includes("2") ? "text-5xl" : "text-3xl")}>{stat.value}</h3>
-                                    </div>
+                        <Card className="border border-slate-100 shadow-sm hover:shadow-lg transition-all duration-200 h-full w-full overflow-hidden relative group rounded-2xl bg-white">
+                            <div
+                                className={cn(
+                                    "absolute inset-0 opacity-[0.03] group-hover:opacity-10 transition-opacity z-0",
+                                    stat.bg
+                                )}
+                            />
+                            <CardContent className="p-5 h-full flex items-center gap-4 relative z-10">
+                                <div className={cn("p-3.5 rounded-2xl shadow-sm text-white shrink-0", stat.bg)}>
+                                    <stat.icon className="w-6 h-6 group-hover:scale-110 transition-transform" />
+                                </div>
+                                <div className="min-w-0">
+                                    <p className="text-[11px] font-black text-slate-400 tracking-wider uppercase">
+                                        {stat.name}
+                                    </p>
+                                    <h3 className="text-2xl md:text-3xl font-black text-slate-900 tracking-tight truncate">
+                                        {stat.value}
+                                    </h3>
+                                    <p className="text-[11px] text-slate-500 font-medium truncate mt-0.5">
+                                        {stat.subtitle}
+                                    </p>
                                 </div>
                             </CardContent>
                         </Card>
                     );
 
-                    return stat.name === "Active Students" ? (
-                        <div key={stat.name} className={stat.colSpan}>
-                            <ActiveStudentsModal breakdown={activeStudentsBreakdown}>
+                    return stat.modal ? (
+                        <div key={stat.name} className={stat.colSpan || ""}>
+                            <ActiveStudentsModal breakdown={classArmBreakdown}>
                                 {CardElement}
                             </ActiveStudentsModal>
                         </div>
-                    ) : stat.href ? (
-                        <Link key={stat.name} href={stat.href} className={cn("block group active:scale-95 transition-transform", stat.colSpan)}>
+                    ) : (
+                        <Link
+                            key={stat.name}
+                            href={stat.href}
+                            className={cn("block group active:scale-95 transition-transform", stat.colSpan || "")}
+                        >
                             {CardElement}
                         </Link>
-                    ) : (
-                        <div key={stat.name} className={stat.colSpan}>{CardElement}</div>
                     );
                 })}
             </div>
 
-            {/* Bento Grid: Management Hub & System Health */}
-            <div className="grid grid-cols-1 xl:grid-cols-4 gap-4">
+            {/* Main Grid: Management Tools + Branch & Activity Sidebar */}
+            <div className="grid grid-cols-1 xl:grid-cols-4 gap-5">
                 <div className="xl:col-span-3 space-y-4">
-                    <div className="flex items-center gap-3 px-2">
-                        <h3 className="text-xs font-black uppercase tracking-widest text-slate-400">Management Tools</h3>
-                        <div className="h-px bg-slate-200 flex-1"></div>
+                    <div className="flex items-center gap-3 px-1">
+                        <h3 className="text-xs font-black uppercase tracking-widest text-slate-500">
+                            School Management Modules
+                        </h3>
+                        <div className="h-px bg-slate-200 flex-1" />
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                        {[
-                            { title: "Medical Records", desc: "Student Physical Exams & Clearance Forms", href: "/admin/health/medical-records", icon: Stethoscope, color: "bg-emerald-600" },
-                            { title: "Carryover Dashboard", desc: "All carryover courses, students & payment status", href: "/admin/registrar/carryover", icon: AlertCircle, color: "bg-amber-600" },
-                            { title: "User Management", desc: "Manage all users & bulk import", href: "/admin/users", icon: Users, color: "bg-blue-600" },
-                            { title: "Admission Desk", desc: "Screening & applications", href: "/admin/admission", icon: UserCheck, color: "bg-emerald-600" },
-                            { title: "CBT Assessments", desc: "Advanced Quiz & Exam Engine", href: "/admin/cbt", icon: Brain, color: "bg-purple-600" },
-                            { title: "Human Resources", desc: "Staff, Payroll & Performance", href: "/admin/hr", icon: Users, color: "bg-indigo-600" },
-                            { title: "Bursary & Finance", desc: "Fees, Allocations & Inflows", href: "/admin/bursary", icon: Wallet, color: "bg-amber-600" },
-                            { title: "Accounting Center", desc: "Ledgers, CoAs & Reports", href: "/admin/accounting", icon: Landmark, color: "bg-slate-700" },
-                            { title: "Academic Engine", desc: "Background Tasks & Caching", href: "/admin/academics/engine", icon: Zap, color: "bg-indigo-900" },
-                            { title: "Academic Timetable", desc: "Lecture & Exam Schedules", href: "/admin/academics/timetable", icon: Calendar, color: "bg-indigo-500" },
-                            { title: isK12 ? "Subject Manager" : "Course Manager", desc: "Curriculum & Enrollments", href: "/admin/courses", icon: BookMarked, color: "bg-cyan-600" },
-                            { title: "Academic Calendar", desc: "Sessions & Event Deadlines", href: "/admin/calendar", icon: ScrollText, color: "bg-orange-500" },
-                            { title: "Registration Controls", desc: "Level-based Access Rules", href: "/admin/registration/controls", icon: Settings2, color: "bg-rose-500" },
-                            { title: "Grading Systems", desc: "GPA & Honours Scales", href: "/admin/settings/grading", icon: Award, color: "bg-blue-700" },
-                            { title: "Attendance", desc: "Scan & Track Presence", href: "/admin/attendance", icon: ClipboardList, color: "bg-teal-600" },
-                            { title: "AI Grading", desc: "Automated Essay & Quiz Marking", href: "/admin/settings/ai", icon: Brain, color: "bg-fuchsia-600" },
-                            { title: "Public Job Board", desc: "Recruitment & ATS Portal", href: "/jobs", icon: Briefcase, color: "bg-slate-600" },
-                            { title: "Concessions Queue", desc: "Special Registration Overrides", href: "/admin/registration/concessions", icon: ShieldAlert, color: "bg-red-600" },
-                            { title: "System Units", desc: "Faculties & Departments", href: "/admin/settings/units", icon: Home, color: "bg-slate-400" },
-                            { title: "RBAC Settings", desc: "Permissions & Role Access", href: "/admin/rbac", icon: Shield, color: "bg-slate-900" },
-                            { title: "Portal Management", desc: "Branding & Site Config", href: "/admin/settings/portal", icon: Settings2, color: "bg-slate-500" },
-                        ].map((tool) => (
-                            <Link key={tool.title} href={tool.href} className="active:scale-95 transition-transform">
-                                <Card className="border-none shadow-sm hover:shadow-xl transition-all group overflow-hidden bg-white h-full rounded-[1.5rem]">
+                        {managementTools.map((tool) => (
+                            <Link
+                                key={tool.title}
+                                href={tool.href}
+                                className="active:scale-95 transition-transform"
+                            >
+                                <Card className="border border-slate-100 shadow-sm hover:shadow-lg transition-all group overflow-hidden bg-white h-full rounded-2xl">
                                     <CardContent className="p-4 flex flex-col justify-between h-full gap-3">
-                                        <div className={cn("w-10 h-10 rounded-xl text-white shadow-md flex items-center justify-center group-hover:rotate-6 transition-transform", tool.color)}>
+                                        <div
+                                            className={cn(
+                                                "w-10 h-10 rounded-xl text-white shadow-sm flex items-center justify-center group-hover:scale-105 transition-transform",
+                                                tool.color
+                                            )}
+                                        >
                                             <tool.icon className="w-5 h-5" />
                                         </div>
                                         <div>
-                                            <h4 className="text-[12px] font-black text-slate-900 tracking-tight leading-tight mb-0.5">{tool.title}</h4>
-                                            <p className="text-[10px] font-medium text-slate-500 leading-snug">{tool.desc}</p>
+                                            <h4 className="text-xs font-black text-slate-900 tracking-tight leading-tight mb-0.5">
+                                                {tool.title}
+                                            </h4>
+                                            <p className="text-[11px] font-medium text-slate-500 leading-snug">
+                                                {tool.desc}
+                                            </p>
                                         </div>
                                     </CardContent>
                                 </Card>
@@ -213,58 +492,87 @@ export default async function AdminDashboardPage() {
                     </div>
                 </div>
 
+                {/* Right Column: School Branches + Live Recent Activity */}
                 <div className="xl:col-span-1 space-y-4">
-                    <Card className="border-none shadow-sm bg-slate-900 text-white rounded-[2rem] overflow-hidden">
-                        <CardHeader className="pb-4">
-                            <CardTitle className="text-sm font-black uppercase tracking-widest text-slate-400">Database Health</CardTitle>
+                    <Card className="border-none shadow-sm bg-slate-900 text-white rounded-3xl overflow-hidden">
+                        <CardHeader className="pb-3">
+                            <CardTitle className="text-xs font-black uppercase tracking-widest text-blue-300 flex items-center justify-between">
+                                <span>School Branches</span>
+                                <Link
+                                    href="/admin/settings/units"
+                                    className="text-[11px] text-white/70 hover:text-white underline font-semibold normal-case"
+                                >
+                                    Configure
+                                </Link>
+                            </CardTitle>
                         </CardHeader>
-                        <CardContent className="space-y-4">
-                            <div className="p-4 rounded-2xl bg-white/10 flex justify-between items-center backdrop-blur-sm">
-                                <span className="text-xs font-bold">MySQL Connection</span>
-                                <div className="w-2.5 h-2.5 bg-emerald-400 rounded-full shadow-[0_0_10px_rgba(52,211,153,0.8)] animate-pulse"></div>
-                            </div>
-                            <div className="p-4 rounded-2xl bg-white/10 flex justify-between items-center backdrop-blur-sm">
-                                <span className="text-xs font-bold">Storage Usage</span>
-                                <span className="text-xs font-black text-blue-400">12% used</span>
-                            </div>
-                            <div className="p-4 rounded-2xl bg-white/10 flex justify-between items-center backdrop-blur-sm">
-                                <span className="text-xs font-bold">Backup Status</span>
-                                <span className="text-xs font-black text-emerald-400">Success</span>
-                            </div>
+                        <CardContent className="space-y-2.5">
+                            {branchSummary.length > 0 ? (
+                                branchSummary.map((b) => (
+                                    <Link
+                                        key={b.id}
+                                        href="/admin/settings/units"
+                                        className="block p-3.5 rounded-2xl bg-white/10 hover:bg-white/15 transition-colors"
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="text-xs font-bold truncate">{b.name}</span>
+                                            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-blue-500/30 text-blue-200 shrink-0">
+                                                {b.code}
+                                            </span>
+                                        </div>
+                                        <div className="flex items-center justify-between text-[11px] text-slate-300 mt-1.5">
+                                            <span>{b.studentCount.toLocaleString()} students</span>
+                                            <span>{b.classCount} class arms</span>
+                                        </div>
+                                    </Link>
+                                ))
+                            ) : (
+                                <p className="text-xs text-slate-400">No active branches configured.</p>
+                            )}
                         </CardContent>
                     </Card>
 
-                    <Card className="border-none shadow-sm bg-indigo-50 text-indigo-900 rounded-[2rem] h-[340px] flex flex-col">
-                        <CardHeader>
-                            <CardTitle className="text-sm font-black uppercase tracking-widest">Recent Activity</CardTitle>
+                    <Card className="border border-blue-100 shadow-sm bg-blue-50/60 text-slate-900 rounded-3xl flex flex-col">
+                        <CardHeader className="pb-2">
+                            <CardTitle className="text-xs font-black uppercase tracking-widest text-blue-800 flex items-center justify-between">
+                                <span>Recent Portal Activity</span>
+                                <Link
+                                    href="/notifications"
+                                    className="text-[11px] text-blue-600 hover:underline font-semibold normal-case"
+                                >
+                                    View all
+                                </Link>
+                            </CardTitle>
                         </CardHeader>
-                        <CardContent className="flex-1 overflow-y-auto pr-2 space-y-4">
-                            <div className="flex gap-3">
-                                <div className="p-2 bg-indigo-100 text-indigo-600 rounded-xl h-fit shadow-sm">
-                                    <Users className="w-4 h-4" />
-                                </div>
-                                <div>
-                                    <p className="text-xs font-bold">New Student Registered</p>
-                                    <p className="text-[10px] text-indigo-700/70 mt-0.5">Jane Smith (2025/SMS/4021)</p>
-                                    <p className="text-[9px] font-black uppercase tracking-widest mt-1 opacity-50">10 mins ago</p>
-                                </div>
-                            </div>
-                            <div className="flex gap-3">
-                                <div className="p-2 bg-indigo-100 text-indigo-600 rounded-xl h-fit shadow-sm">
-                                    <AlertCircle className="w-4 h-4" />
-                                </div>
-                                <div>
-                                    <p className="text-xs font-bold">Module Update</p>
-                                    <p className="text-[10px] text-indigo-700/70 mt-0.5">Results uploaded for CSC401.</p>
-                                    <p className="text-[9px] font-black uppercase tracking-widest mt-1 opacity-50">1 hour ago</p>
-                                </div>
-                            </div>
+                        <CardContent className="space-y-3 max-h-[320px] overflow-y-auto">
+                            {recentNotifs.length > 0 ? (
+                                recentNotifs.map((n) => (
+                                    <div
+                                        key={n.id}
+                                        className="flex gap-2.5 p-2.5 rounded-xl bg-white border border-blue-100/70"
+                                    >
+                                        <div className="p-1.5 bg-blue-100 text-blue-600 rounded-lg h-fit shrink-0">
+                                            <Bell className="w-3.5 h-3.5" />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <p className="text-xs font-bold text-slate-900 truncate">
+                                                {n.title}
+                                            </p>
+                                            <p className="text-[11px] text-slate-600 line-clamp-2 mt-0.5">
+                                                {n.message}
+                                            </p>
+                                        </div>
+                                    </div>
+                                ))
+                            ) : (
+                                <p className="text-xs text-slate-500 py-4 text-center">
+                                    No recent activity yet.
+                                </p>
+                            )}
                         </CardContent>
                     </Card>
                 </div>
             </div>
-
-            <MatriculatedLettersBoard />
         </div>
     );
 }
