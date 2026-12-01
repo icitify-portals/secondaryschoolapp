@@ -5,6 +5,7 @@ import { signOut } from "next-auth/react";
 import { usePathname } from "next/navigation";
 import { useState, useEffect } from "react";
 import {
+    Bell,
     LayoutDashboard,
     BookOpen,
     Wallet,
@@ -47,6 +48,7 @@ import {
     Wrench,
     Stethoscope,
     HelpCircle,
+    KeyRound,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSession } from "next-auth/react";
@@ -163,6 +165,7 @@ const studentMenuItems: MenuItem[] = [
 
 const parentMenuItems: MenuItem[] = [
     { name: "My Dashboard", icon: LayoutDashboard, href: "/parent/dashboard" },
+    { name: "Pay Wards' Fees (All Branches)", icon: Wallet, href: "/parent/fees" },
     { name: "Communication Center", icon: MessageSquare, href: "/parent/messages" },
     { name: "Financial Overview", icon: Wallet, href: "/parent/finance" },
     { name: "Profile", icon: User, href: "/profile" },
@@ -267,6 +270,7 @@ const adminMenuItems: MenuItem[] = [
         name: "Bursary & Fees",
         icon: Wallet,
         subItems: [
+            { name: "K-12 Bursary Hub (All Branches)", href: "/admin/k12/bursary" },
             { name: "Bursar Dashboard", href: "/admin/bursary" },
             { name: "Fee Structures", href: "/admin/bursary/fees" },
             { name: "Admission Templates & Fees", href: "/admin/admission/forms" },
@@ -540,11 +544,14 @@ const dvcMenuItems: MenuItem[] = [
 
 const staffMenuItems: MenuItem[] = [
     { name: "Dashboard", icon: LayoutDashboard, href: "/staff/dashboard" },
+    { name: "Digital C.A. Sheet", icon: Calculator, href: "/staff/ca-sheet" },
     {
         name: "Academics & Teaching",
         icon: GraduationCap,
         subItems: [
+            { name: "Digital C.A. Sheet", href: "/staff/ca-sheet" },
             { name: "Result Grading", href: "/staff/results" },
+            { name: "Master Broadsheet", href: "/admin/k12/broadsheet" },
             { name: "Assignments", href: "/staff/assignments" },
             { name: "Lesson Notes", href: "/staff/courses" },
             { name: "Weekly Timetable", href: "/staff/timetable" },
@@ -613,7 +620,7 @@ export function Sidebar({ enabledModules = {}, mobileOpen = false, onClose }: {
 }) {
     const pathname = usePathname();
     const { data: session } = useSession();
-    const { activeUnit, availableUnits, switchUnit, isK12 } = useBranch();
+    const { activeUnit, availableUnits, switchUnit, isK12, branchBranding } = useBranch();
     const { alias } = useAlias();
     const [openMenus, setOpenMenus] = useState<string[]>([]);
     const [branding, setBranding] = useState<any>(null);
@@ -987,45 +994,60 @@ export function Sidebar({ enabledModules = {}, mobileOpen = false, onClose }: {
                 "flex flex-col h-screen w-64 border-r",
                 isStudent ? "bg-white border-slate-100 text-slate-800 shadow-sm" : "text-white border-white/10"
             )}
-            style={{ backgroundColor: 'var(--brand-secondary, #0f172a)' }}
+            style={{ backgroundColor: branchBranding?.secondaryColor || 'var(--brand-secondary, #0f172a)' }}
         >
             <div className="p-6">
                 <div className="flex items-center gap-3">
                     {isStudent ? (
-                        <div className="p-2 bg-emerald-600 rounded-lg shadow-lg shadow-emerald-500/20">
-                            <GraduationCap className="w-5 h-5 text-white" />
+                        <div className="p-1.5 bg-white rounded-lg shadow-lg shadow-blue-500/20">
+                            <img
+                                src={branchBranding?.logoUrl || branding?.INST_LOGO || "/minaret-logo-placeholder.svg"}
+                                alt={branchBranding?.name || "Minaret School Logo"}
+                                className="w-6 h-6 rounded object-contain"
+                                onError={(e) => { e.currentTarget.src = "/minaret-logo-placeholder.svg"; }}
+                            />
                         </div>
-                    ) : (branding?.INST_LOGO?.trim() && branding.INST_LOGO !== 'null') ? (
-                        <img src={branding.INST_LOGO} alt="Logo" className="w-8 h-8 rounded-lg object-contain" onError={(e) => { e.currentTarget.src = "/fss_logo.png"; }} />
                     ) : (
-                        <img src="/fss_logo.png" alt="Logo" className="w-8 h-8 rounded-lg object-contain" />
+                        <div className="p-1 bg-white/95 rounded-lg shrink-0">
+                            <img
+                                src={branchBranding?.logoUrl || (branding?.INST_LOGO?.trim() && branding.INST_LOGO !== 'null' ? branding.INST_LOGO : "/minaret-logo-placeholder.svg")}
+                                alt={branchBranding?.name || "Minaret School Logo"}
+                                className="w-7 h-7 rounded object-contain"
+                                onError={(e) => { e.currentTarget.src = "/minaret-logo-placeholder.svg"; }}
+                            />
+                        </div>
                     )}
-                    <div>
+                    <div className="min-w-0">
                         <h1 className={cn(
-                            "text-lg font-black truncate w-40 uppercase tracking-tighter",
-                            "bg-gradient-to-r from-white to-slate-400 bg-clip-text text-transparent"
+                            "text-base font-black truncate w-40 uppercase tracking-tighter",
+                            "bg-gradient-to-r from-white to-blue-200 bg-clip-text text-transparent"
                         )}>
-                            {isStudent ? "Student Portal" : (branding?.INST_NAME || "FSSPortal")}
+                            {branchBranding?.name || branding?.INST_NAME || "Minaret School"}
                         </h1>
-                        {!isStudent && branding?.INST_MOTTO && (
-                            <p className="text-[8px] text-slate-500 uppercase font-black tracking-widest truncate w-40">
-                                {branding.INST_MOTTO}
-                            </p>
-                        )}
+                        <p className="text-[9px] text-sky-200/80 uppercase font-bold tracking-wider truncate w-40">
+                            {branchBranding?.motto || branding?.INST_MOTTO || (isStudent ? "Student Portal" : "")}
+                        </p>
                     </div>
                 </div>
             </div>
 
             {/* Branch Switcher */}
-            {availableUnits.length > 1 && (
+            {availableUnits.length >= 1 && (
                 <div className="px-6 mb-4">
                     <div className={cn(
                         "mt-6 rounded-2xl p-3 shadow-inner relative overflow-hidden",
                         "bg-white/5 border-white/10"
                     )}>
-                        <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-2 block">Active Branch</label>
+                        <div className="flex items-center justify-between mb-2">
+                            <label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Active Branch</label>
+                            {activeUnit?.type && (
+                                <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300">
+                                    {activeUnit.type}
+                                </span>
+                            )}
+                        </div>
                         <select 
-                            value={activeUnit?.id} 
+                            value={activeUnit?.id || ""} 
                             onChange={(e) => switchUnit(Number(e.target.value))}
                             className={cn(
                                 "w-full text-xs font-bold rounded-lg p-2 border focus:ring-2 focus:ring-indigo-500 outline-none",
@@ -1034,7 +1056,7 @@ export function Sidebar({ enabledModules = {}, mobileOpen = false, onClose }: {
                         >
                             {availableUnits.map((u) => (
                                 <option key={u.unit.id} value={u.unit.id}>
-                                    {u.unit.name}
+                                    {u.unit.name}{u.unit.type ? ` (${u.unit.type})` : ""}
                                 </option>
                             ))}
                         </select>
@@ -1133,6 +1155,26 @@ export function Sidebar({ enabledModules = {}, mobileOpen = false, onClose }: {
                 >
                     <Globe className={cn("w-5 h-5", isStudent ? "text-emerald-300" : "text-slate-400")} />
                     <span>Public Homepage</span>
+                </Link>
+                <Link
+                    href="/notifications"
+                    className={cn(
+                        "flex items-center gap-3 px-3 py-2 rounded-lg transition-all font-medium text-sm",
+                        isStudent ? "text-blue-100 hover:bg-blue-800 hover:text-white" : "text-slate-300 hover:bg-slate-800"
+                    )}
+                >
+                    <Bell className={cn("w-5 h-5", isStudent ? "text-amber-300" : "text-amber-400")} />
+                    <span>Notifications</span>
+                </Link>
+                <Link
+                    href="/account"
+                    className={cn(
+                        "flex items-center gap-3 px-3 py-2 rounded-lg transition-all font-medium text-sm",
+                        isStudent ? "text-blue-100 hover:bg-blue-800 hover:text-white" : "text-slate-300 hover:bg-slate-800"
+                    )}
+                >
+                    <KeyRound className={cn("w-5 h-5", isStudent ? "text-sky-300" : "text-slate-400")} />
+                    <span>Username &amp; Password</span>
                 </Link>
                 <Link
                     href="/profile"

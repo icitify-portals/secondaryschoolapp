@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { 
   FileText, 
   Code, 
@@ -77,13 +78,22 @@ export default function ResultTemplateManager() {
             <p className="text-slate-500 font-medium text-lg">Design dynamic transcripts and result slips across all levels</p>
           </div>
         </div>
-        <button 
-          onClick={createNew}
-          className="bg-indigo-600 text-white px-6 py-3 rounded-xl font-bold flex items-center gap-2 hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-200"
-        >
-          <Plus size={20} />
-          New Template
-        </button>
+        <div className="flex items-center gap-3">
+          <Link
+            href="/admin/academic/report-templates"
+            className="bg-slate-900 text-white px-5 py-3 rounded-xl font-bold flex items-center gap-2 hover:bg-slate-800 transition-all shadow-lg"
+          >
+            <FileText size={18} />
+            K-12 Branch Report Templates
+          </Link>
+          <button 
+            onClick={createNew}
+            className="bg-indigo-600 text-white px-6 py-3 rounded-xl font-bold flex items-center gap-2 hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-200"
+          >
+            <Plus size={20} />
+            New Template
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-12 gap-4">

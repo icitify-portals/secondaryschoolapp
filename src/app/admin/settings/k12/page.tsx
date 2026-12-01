@@ -1,26 +1,45 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import K12SettingsEntry from "@/components/lms/K12SettingsEntry";
 import TraitManagement from "@/components/lms/TraitManagement";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { 
     CalendarRange, 
     Binary, 
-    Settings2 
+    Settings2,
+    FileSpreadsheet
 } from "lucide-react";
 
 export default function K12SettingsPage() {
     return (
         <div className="p-8 max-w-[1600px] w-full mx-auto space-y-8 min-h-screen bg-[#F8FAFC]">
-            <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 bg-indigo-600 rounded-2xl flex items-center justify-center shadow-lg shadow-indigo-200">
-                        <Settings2 className="text-white w-6 h-6" />
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex flex-col gap-2">
+                    <div className="flex items-center gap-3">
+                        <div className="w-12 h-12 bg-indigo-600 rounded-2xl flex items-center justify-center shadow-lg shadow-indigo-200">
+                            <Settings2 className="text-white w-6 h-6" />
+                        </div>
+                        <h1 className="text-4xl font-black text-slate-900 tracking-tight">K-12 Educational Hub</h1>
                     </div>
-                    <h1 className="text-4xl font-black text-slate-900 tracking-tight">K-12 Educational Hub</h1>
+                    <p className="text-slate-500 font-medium ml-1">Configure global parameters for nursery, primary, and secondary school academic workflows.</p>
                 </div>
-                <p className="text-slate-500 font-medium ml-1">Configure global parameters for primary and secondary school academic workflows.</p>
+                <div className="flex flex-wrap items-center gap-3 self-start">
+                    <Link
+                        href="/admin/k12/setup"
+                        className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm shadow-lg transition-all"
+                    >
+                        Subjects, Students &amp; Teachers Hub
+                    </Link>
+                    <Link
+                        href="/admin/academic/report-templates"
+                        className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-lg shadow-indigo-200 transition-all"
+                    >
+                        <FileSpreadsheet className="w-4 h-4" />
+                        Report Templates &amp; Curriculum Studio
+                    </Link>
+                </div>
             </div>
 
             <Tabs defaultValue="schedule" className="space-y-8">

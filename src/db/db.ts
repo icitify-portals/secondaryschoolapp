@@ -9,7 +9,17 @@ import { cache } from "react";
 
 dotenv.config();
 
-const baseUri = process.env.DATABASE_URL || "mysql://root:@localhost:3306/school_portal";
+const baseUri = process.env.DATABASE_URL || "mysql://root:@localhost:3306/secondaryportal";
+const defaultDbName = (() => {
+    if (process.env.DB_NAME) return process.env.DB_NAME;
+    try {
+        const parsed = new URL(baseUri);
+        const name = parsed.pathname.replace(/^\//, "");
+        return name || "secondaryportal";
+    } catch {
+        return "secondaryportal";
+    }
+})();
 
 // Global cache for connection pools
 const globalCache = global as unknown as {
@@ -54,10 +64,10 @@ export const getActiveDbName = cache(async (): Promise<string> => {
     try {
         const headersList = await headers();
         const headerDb = headersList.get("x-tenant-db");
-        if (headerDb && headerDb !== "school_portal") {
+        if (headerDb && headerDb !== defaultDbName) {
             return headerDb;
         }
-        // Also check if middleware set it as "school_portal" explicitly
+        // Also check if middleware set it as defaultDbName explicitly
         if (headerDb) {
             return headerDb;
         }
@@ -76,7 +86,7 @@ export const getActiveDbName = cache(async (): Promise<string> => {
     }
 
     if (!hostname) {
-        return "school_portal";
+        return defaultDbName;
     }
 
     // 1. Attempt Redis Cache Lookup
@@ -89,11 +99,11 @@ export const getActiveDbName = cache(async (): Promise<string> => {
         // Redis connection/fetch error, fall through gracefully
     }
 
-    let dbName = "school_portal";
+    let dbName = defaultDbName;
 
     // 2. Fetch from tenant_nodes mapping table in master pool
     try {
-        const pool = getPoolForDb("school_portal");
+        const pool = getPoolForDb(defaultDbName);
         const [rows]: any = await pool.execute(
             "SELECT db_name FROM tenant_nodes WHERE hostname = ? AND is_active = 1 LIMIT 1",
             [hostname]
@@ -157,7 +167,7 @@ const proxiedPool = new Proxy({} as any, {
         }
 
         // Fallback for pool setup properties
-        const defaultPool = getPoolForDb("school_portal");
+        const defaultPool = getPoolForDb(defaultDbName);
         const value = Reflect.get(defaultPool, prop, receiver);
         if (typeof value === "function") {
             return value.bind(defaultPool);
@@ -177,7 +187,7 @@ export const db = drizzle(proxiedPool as any, { schema, mode: "default" });
  */
 export function getActiveDbNameSync(): string {
     // Non-async helper for direct UI render where async headers are not supported in component body
-    return "school_portal";
+    return defaultDbName;
 }
 
 /**

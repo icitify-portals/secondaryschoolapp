@@ -38,6 +38,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { PushSubscriptionToggle } from "@/components/notifications/PushSubscriptionToggle";
 import TwoFactorSettings from "./TwoFactorSettings";
+import { LoginCredentialsCard } from "@/components/profile/LoginCredentialsCard";
 
 export default function ProfilePage() {
     const { data: session } = useSession();
@@ -991,7 +992,10 @@ export default function ProfilePage() {
                             )}
 
                             {activeTab === "security" && (
-                                <TwoFactorSettings />
+                                <div className="space-y-8">
+                                    <LoginCredentialsCard />
+                                    <TwoFactorSettings />
+                                </div>
                             )}
                         </form>
                     </Card>

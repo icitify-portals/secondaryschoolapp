@@ -200,7 +200,7 @@ export default function AdmissionLandingPage() {
                 <p className="text-[10px] font-black uppercase tracking-[0.4em] flex items-center justify-center gap-2">
                     <ShieldCheck size={14} className="text-emerald-500" /> Secure Multi-Tier Intake Gateway
                 </p>
-                <p className="text-[9px] font-bold text-slate-700 uppercase tracking-widest mt-2">© 2026 FSS Portal Group. All Rights Reserved.</p>
+                <p className="text-[9px] font-bold text-slate-700 uppercase tracking-widest mt-2">© 2026 Minaret Portal. All Rights Reserved.</p>
             </div>
         </div>
     );

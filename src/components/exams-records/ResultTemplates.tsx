@@ -2,6 +2,24 @@
 
 import { GraduationCap, School, MapPin, Award, Star, ShieldCheck, HeartPulse } from "lucide-react";
 import { formatLevel } from "@/lib/utils";
+import {
+    WeeklyProgressReportCard,
+    MidtermReportCard,
+    AnnualProgressReportCard,
+    MinistryComprehensiveReportCard,
+    SecondaryStandardReportCard,
+    CustomConfigurableReportCard,
+} from "./BranchReportTemplates";
+import type { CustomReportTemplateDefinition } from "@/lib/report-templates-config";
+
+export {
+    WeeklyProgressReportCard,
+    MidtermReportCard,
+    AnnualProgressReportCard,
+    MinistryComprehensiveReportCard,
+    SecondaryStandardReportCard,
+    CustomConfigurableReportCard,
+};
 
 interface ResultData {
     student: any;
@@ -1294,6 +1312,11 @@ export const TertiarySemesterResultCard = ({ data, term }: { data: any, term: st
 };
 
 export const K12_REPORT_TEMPLATES: Record<string, React.FC<{ data: any; term: string; templateCode?: string }>> = {
+    'weekly_progress': WeeklyProgressReportCard,
+    'midterm_report': MidtermReportCard,
+    'annual_progress': AnnualProgressReportCard,
+    'ministry_comprehensive': MinistryComprehensiveReportCard,
+    'secondary_standard': SecondaryStandardReportCard,
     '002': RowelSchools002ReportCard,
     '002a': RowelSchools002ReportCard,
     '002b': RowelSchools002ReportCard,
@@ -1308,7 +1331,21 @@ export const K12_REPORT_TEMPLATES: Record<string, React.FC<{ data: any; term: st
     'default': DefaultK12ReportCard
 };
 
-export const K12ReportCard = ({ data, term, templateCode = 'rowel_schools' }: { data: ResultData, term: string, templateCode?: string }) => {
+export const K12ReportCard = ({
+    data,
+    term,
+    templateCode = 'rowel_schools',
+    customTemplates = [],
+}: {
+    data: ResultData | any;
+    term: string;
+    templateCode?: string;
+    customTemplates?: CustomReportTemplateDefinition[];
+}) => {
+    const customMatch = customTemplates.find((t) => t.code === templateCode);
+    if (customMatch) {
+        return <CustomConfigurableReportCard data={data} term={term} customTemplate={customMatch} />;
+    }
     const Template = K12_REPORT_TEMPLATES[templateCode] || K12_REPORT_TEMPLATES['default'];
     return <Template data={data} term={term} templateCode={templateCode} />;
 };

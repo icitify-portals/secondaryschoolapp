@@ -102,14 +102,14 @@ export default function LoginPage() {
                 <CardHeader className="text-center space-y-1 bg-slate-50/50 border-b border-slate-100 p-6">
                     <div className="flex justify-center mb-4">
                         <img 
-                            src={branding?.INST_LOGO?.trim() && branding.INST_LOGO !== 'null' ? branding.INST_LOGO : "/fss_logo.png"} 
-                            alt={branding?.INST_NAME || "School Logo"} 
-                            className="h-16 object-contain" 
-                            onError={(e) => { e.currentTarget.src = "/fss_logo.png"; }}
+                            src={branding?.INST_LOGO?.trim() && branding.INST_LOGO !== 'null' ? branding.INST_LOGO : "/minaret-logo-placeholder.svg"} 
+                            alt={branding?.INST_NAME || "Minaret School Logo"} 
+                            className="h-16 object-contain rounded-2xl" 
+                            onError={(e) => { e.currentTarget.src = "/minaret-logo-placeholder.svg"; }}
                         />
                     </div>
-                    <CardTitle className="text-2xl font-bold text-slate-900">Sign In</CardTitle>
-                    <CardDescription>Enter your credentials to access the FSS Portal</CardDescription>
+                    <CardTitle className="text-2xl font-bold text-blue-950">Sign In</CardTitle>
+                    <CardDescription>Enter your credentials to access the {branding?.INST_NAME || "Minaret School"} Portal</CardDescription>
                 </CardHeader>
                 <CardContent className=" p-6">
                     <form onSubmit={handleSubmit} className="space-y-4" suppressHydrationWarning>
@@ -146,13 +146,13 @@ export default function LoginPage() {
                             </div>
                         )}
                         <div className="space-y-2">
-                            <label className="text-sm font-semibold text-slate-700">Email / Matric Number</label>
+                            <label className="text-sm font-semibold text-slate-700">Username / Email / Admission No. / Staff ID</label>
                             <input
                                 type="text"
                                 required
                                 suppressHydrationWarning
                                 className="w-full px-4 py-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all text-slate-900 bg-white"
-                                placeholder="name@school.edu or Matric No"
+                                placeholder="Username, email, MCHS001/2026 or MCHS-TCH-001"
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
                             />
@@ -185,17 +185,6 @@ export default function LoginPage() {
                         >
                             {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : "Sign In"}
                         </Button>
-
-                        {/* Student Account Lookup & Activation */}
-                        <div className="mt-4 p-3 bg-indigo-50/80 border border-indigo-100 rounded-xl text-center space-y-1">
-                            <p className="text-xs text-slate-600 font-medium">Returning student or having trouble logging in?</p>
-                            <Link
-                                href="/student-lookup"
-                                className="text-xs font-bold text-indigo-700 hover:text-indigo-900 inline-flex items-center gap-1.5 hover:underline"
-                            >
-                                <span>🔍 Find Account & Reset Password to welcome123</span>
-                            </Link>
-                        </div>
                     </form>
 
                     {/* Back to Homepage Button */}

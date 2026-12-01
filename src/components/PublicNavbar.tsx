@@ -265,18 +265,18 @@ export function PublicNavbar() {
                 "fixed top-0 left-0 right-0 z-50 transition-all duration-300 border-b",
                 secondaryMenus.length > 0 ? "mt-[30px]" : "",
                 isScrolled
-                    ? "bg-slate-950/90 backdrop-blur-xl border-white/10 py-3 shadow-2xl shadow-black/20"
-                    : "bg-slate-900/50 backdrop-blur-sm border-transparent py-5"
+                    ? "bg-blue-950/95 backdrop-blur-xl border-blue-400/20 py-3 shadow-2xl shadow-blue-950/30"
+                    : "bg-blue-950/70 backdrop-blur-md border-transparent py-5"
             )}>
                 <div className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 relative">
                     <div className="flex justify-between items-center">
                         {/* Logo */}
-                        <Link href="/" className="flex items-center gap-2 group">
-                            <div className="p-1 bg-white/10 rounded-xl shadow-lg shadow-indigo-500/20 group-hover:scale-110 transition-transform">
-                                <img src="/fss_logo.png" alt="FSS Logo" className="w-8 h-8 object-contain" />
+                        <Link href="/" className="flex items-center gap-2.5 group">
+                            <div className="w-9 h-9 bg-blue-600 rounded-xl shadow-lg shadow-blue-500/30 flex items-center justify-center text-white font-black text-base group-hover:scale-105 transition-transform">
+                                M
                             </div>
-                            <span className="text-xl font-black tracking-tighter uppercase italic text-white">
-                                FSS<span className="text-indigo-400">Portal</span>
+                            <span className="text-xl font-black tracking-tight uppercase text-white">
+                                Minaret<span className="text-sky-300 ml-1">School</span>
                             </span>
                         </Link>
 
@@ -289,24 +289,14 @@ export function PublicNavbar() {
 
                         {/* Right Actions */}
                         <div className="flex items-center gap-3">
-                            <Button asChild variant="outline" className="hidden lg:flex border-white/20 text-slate-200 hover:text-white hover:bg-white/10 rounded-full px-4 h-10 font-bold text-xs uppercase tracking-wider">
-                                <Link href="/student-lookup">
-                                    🔍 Find Account
-                                </Link>
-                            </Button>
-
-                            <Button variant="ghost" size="icon" className="text-slate-400 rounded-full hover:bg-slate-800 hover:text-white">
-                                <Search className="w-5 h-5" />
-                            </Button>
-
-                            <Button asChild className="hidden sm:flex bg-indigo-500 hover:bg-indigo-600 rounded-full px-6 h-10 font-bold shadow-lg shadow-indigo-500/20 text-white">
+                            <Button asChild className="hidden sm:flex bg-blue-600 hover:bg-blue-500 rounded-full px-6 h-10 font-bold shadow-lg shadow-blue-600/30 text-white">
                                 <Link href={session ? "/dashboard" : "/login"}>
                                     <User className="w-4 h-4 mr-2" />
                                     {session ? "My Dashboard" : "Portal Login"}
                                 </Link>
                             </Button>
                             <button
-                                className="md:hidden p-2 text-slate-300 hover:bg-slate-800 hover:text-white rounded-lg"
+                                className="md:hidden p-2 text-blue-100 hover:bg-blue-900 hover:text-white rounded-lg"
                                 onClick={() => setMobileOpen(!mobileOpen)}
                             >
                                 {mobileOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}

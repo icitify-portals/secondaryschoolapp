@@ -3,8 +3,8 @@
 import mysql from "mysql2/promise";
 import { hasRole } from "@/lib/rbac";
 
-const baseUri = process.env.DATABASE_URL || "mysql://root:@localhost:3306/school_portal";
-const databases = ["school_portal"];
+const baseUri = process.env.DATABASE_URL || "mysql://root:@localhost:3306/secondaryportal";
+const databases = [process.env.DB_NAME || "secondaryportal"];
 
 export async function getCrossTenantDeveloperRevenue() {
     if (!(await hasRole("icitify_dev"))) throw new Error("Unauthorized");

@@ -1,189 +1,334 @@
-import { auth } from "@/auth";
-import { redirect } from "next/navigation";
-import { db } from "@/db/db";
-import {
-    assignments,
-    assignmentSubmissions,
-    students,
-    users,
-    enrollments,
-    courses
-} from "@/db/schema";
-import { eq, and, sql } from "drizzle-orm";
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { AlertCircle, CheckCircle, Clock, FileText, User } from "lucide-react";
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { useParams } from "next/navigation";
 import Link from "next/link";
+import {
+    getAssignmentSubmissionsForGrading,
+    gradeAssignmentSubmission,
+} from "@/actions/k12-assignments";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import {
+    ArrowLeft,
+    CheckCircle2,
+    Clock,
+    ExternalLink,
+    FileText,
+    Loader2,
+    Save,
+    AlertCircle,
+    User,
+} from "lucide-react";
+import { toast } from "sonner";
 
-interface PageProps {
-    params: Promise<{
-        assignmentId: string;
-    }>;
-}
+export default function TeacherGradeAssignmentPage() {
+    const params = useParams();
+    const assignmentId = parseInt(params.assignmentId as string, 10);
 
-export default async function AssignmentSubmissionsPage(props: PageProps) {
-    const params = await props.params;
-    const session = await auth();
-    if (!session?.user?.id || (session.user as any).role !== 'staff') {
-        redirect("/login");
-    }
+    const [loading, setLoading] = useState(true);
+    const [assignment, setAssignment] = useState<any>(null);
+    const [submissions, setSubmissions] = useState<any[]>([]);
+    const [notSubmitted, setNotSubmitted] = useState<any[]>([]);
+    const [grades, setGrades] = useState<Record<number, { score: string; feedback: string }>>({});
+    const [savingId, setSavingId] = useState<number | null>(null);
 
-    const assignmentId = parseInt(params.assignmentId);
+    useEffect(() => {
+        if (assignmentId) load();
+    }, [assignmentId]);
 
-    // 1. Get Assignment Details
-    const assignmentRows = await db.select({
-        assignment: assignments,
-        course: courses
-    })
-        .from(assignments)
-        .innerJoin(courses, eq(assignments.courseId, courses.id))
-        .where(eq(assignments.id, assignmentId))
-        .limit(1);
-
-    if (assignmentRows.length === 0) {
-        return <div className="p-8">Assignment not found.</div>;
-    }
-
-    const assignment = {
-        ...assignmentRows[0].assignment,
-        course: assignmentRows[0].course
+    const load = async () => {
+        setLoading(true);
+        const res = await getAssignmentSubmissionsForGrading(assignmentId);
+        if (res.success) {
+            setAssignment(res.assignment);
+            const subs = res.submissions || [];
+            setSubmissions(subs);
+            setNotSubmitted(res.notSubmitted || []);
+            const initial: Record<number, { score: string; feedback: string }> = {};
+            for (const s of subs) {
+                initial[s.submissionId] = {
+                    score: s.score !== null && s.score !== undefined ? String(s.score) : "",
+                    feedback: s.feedback || "",
+                };
+            }
+            setGrades(initial);
+        } else {
+            toast.error(res.error || "Failed to load assignment submissions");
+        }
+        setLoading(false);
     };
 
-    if (!assignment) {
-        return <div className="p-8">Assignment not found.</div>;
+    const handleSaveGrade = async (submissionId: number) => {
+        const entry = grades[submissionId];
+        if (!entry || entry.score === "") {
+            return toast.error("Enter a numeric score before saving");
+        }
+        const scoreNum = parseFloat(entry.score);
+        if (!Number.isFinite(scoreNum)) {
+            return toast.error("Invalid score value");
+        }
+
+        setSavingId(submissionId);
+        const res = await gradeAssignmentSubmission({
+            submissionId,
+            score: scoreNum,
+            feedback: entry.feedback,
+        });
+        if (res.success) {
+            toast.success("Grade & feedback saved!");
+            await load();
+        } else {
+            toast.error(res.error || "Failed to save grade");
+        }
+        setSavingId(null);
+    };
+
+    if (loading) {
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-slate-50">
+                <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
+            </div>
+        );
     }
 
-    // 2. Get All Students enrolled in this course
-    const enrolledStudents = await db.select({
-        id: students.id,
-        firstName: students.firstName,
-        lastName: students.lastName,
-        matricNumber: students.matricNumber,
-        userId: students.userId,
-    })
-        .from(enrollments)
-        .innerJoin(students, eq(enrollments.studentId, students.id))
-        .where(and(
-            eq(enrollments.courseId, assignment.courseId),
-            eq(enrollments.status, 'approved')
-        ));
-
-    // 3. Get All Submissions for this assignment
-    const submissions = await db.select().from(assignmentSubmissions).where(eq(assignmentSubmissions.assignmentId, assignmentId));
-
-    const submissionMap = new Map();
-    submissions.forEach(s => submissionMap.set(s.studentId, s));
+    if (!assignment) {
+        return <div className="p-8 text-center text-rose-600 font-bold">Assignment not found.</div>;
+    }
 
     return (
-        <div className="p-8 space-y-6 bg-slate-50 min-h-screen">
-            <div className="flex justify-between items-start">
-                <div className="space-y-1 text-left">
-                    <div className="flex items-center gap-2 text-slate-500 text-sm mb-1 uppercase tracking-wider font-bold">
-                        <Link href="/staff/grading" className="hover:text-indigo-600 transition-colors">Grading</Link>
-                        <span>/</span>
-                        <span>{assignment.course.name}</span>
+        <div className="p-6 md:p-8 max-w-[1400px] w-full mx-auto space-y-6 bg-slate-50 min-h-screen">
+            {/* Top Bar */}
+            <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                <div className="space-y-1">
+                    <Link
+                        href="/staff/assignments"
+                        className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 hover:underline"
+                    >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                        Back to Assignments Hub
+                    </Link>
+                    <div className="flex items-center gap-2 pt-1">
+                        <Badge className="bg-indigo-100 text-indigo-700 border-none text-xs font-bold">
+                            {assignment.courseName} ({assignment.courseCode})
+                        </Badge>
+                        <Badge variant="outline" className="text-xs font-bold">
+                            Max Score: {assignment.maxScore || 100}
+                        </Badge>
                     </div>
-                    <h1 className="text-3xl font-bold text-slate-900">{assignment.title}</h1>
-                    <p className="text-slate-500 text-sm max-w-2xl">
-                        Due: {assignment.dueDate ? new Date(assignment.dueDate).toLocaleString() : "No Due Date"}
-                        {assignment.cutOffDate && ` | Cut-off: ${new Date(assignment.cutOffDate).toLocaleString()}`}
+                    <h1 className="text-2xl md:text-3xl font-black text-slate-900">{assignment.title}</h1>
+                    <p className="text-sm text-slate-600 max-w-3xl whitespace-pre-line">
+                        {assignment.description}
                     </p>
+                    <p className="text-xs text-slate-500 font-semibold flex items-center gap-2 pt-1">
+                        <Clock className="w-3.5 h-3.5" />
+                        Due: {assignment.dueDate ? new Date(assignment.dueDate).toLocaleString() : "No deadline"}
+                        {assignment.attachmentUrl && (
+                            <a
+                                href={assignment.attachmentUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-indigo-600 underline ml-3"
+                            >
+                                <ExternalLink className="w-3 h-3" /> Teacher Attachment
+                            </a>
+                        )}
+                    </p>
+                </div>
+
+                <div className="flex gap-3 shrink-0">
+                    <div className="px-4 py-3 bg-white rounded-2xl border border-slate-200 text-center">
+                        <div className="text-[10px] font-black uppercase text-slate-400">Submitted</div>
+                        <div className="text-2xl font-black text-indigo-600">{submissions.length}</div>
+                    </div>
+                    <div className="px-4 py-3 bg-white rounded-2xl border border-slate-200 text-center">
+                        <div className="text-[10px] font-black uppercase text-slate-400">Not Submitted</div>
+                        <div className="text-2xl font-black text-slate-500">{notSubmitted.length}</div>
+                    </div>
                 </div>
             </div>
 
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-                <Table>
-                    <TableHeader className="bg-slate-50 font-bold">
-                        <TableRow>
-                            <TableHead className="w-[300px]">Student</TableHead>
-                            <TableHead>Status</TableHead>
-                            <TableHead>Submitted At</TableHead>
-                            <TableHead>Grade</TableHead>
-                            <TableHead className="text-right">Actions</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {enrolledStudents.map((student) => {
-                            const submission = submissionMap.get(student.id);
-                            return (
-                                <TableRow key={student.id} className="hover:bg-slate-50/50">
-                                    <TableCell>
-                                        <div className="flex items-center gap-3">
-                                            <div className="h-8 w-8 rounded-full bg-slate-100 flex items-center justify-center">
-                                                <User className="w-4 h-4 text-slate-400" />
-                                            </div>
-                                            <div>
-                                                <p className="font-medium text-slate-900">{student.firstName} {student.lastName}</p>
-                                                <p className="text-xs text-slate-500 font-mono">{student.matricNumber || "N/A"}</p>
-                                            </div>
+            {/* Submissions List with Inline Grading */}
+            <div className="space-y-4">
+                <h2 className="text-sm font-black uppercase tracking-wider text-slate-500">
+                    Student Submissions ({submissions.length})
+                </h2>
+
+                {submissions.length === 0 ? (
+                    <Card className="rounded-2xl border-dashed border-slate-300">
+                        <CardContent className="py-12 text-center text-slate-500">
+                            <FileText className="w-9 h-9 mx-auto mb-2 opacity-40" />
+                            <p className="font-bold">No students have submitted this assignment yet.</p>
+                        </CardContent>
+                    </Card>
+                ) : (
+                    submissions.map((sub) => {
+                        const entry = grades[sub.submissionId] || { score: "", feedback: "" };
+                        const isGraded = sub.score !== null && sub.score !== undefined;
+                        return (
+                            <Card key={sub.submissionId} className="rounded-2xl border-slate-200 overflow-hidden">
+                                <CardHeader className="bg-slate-50/70 border-b border-slate-100 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-10 h-10 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-black">
+                                            {(sub.studentName || "S")[0]}
                                         </div>
-                                    </TableCell>
-                                    <TableCell>
-                                        {submission ? (
-                                            <div className="flex items-center gap-2">
-                                                {submission.status === 'late' ? (
-                                                    <Badge variant="outline" className="text-amber-600 border-amber-200 bg-amber-50 gap-1.5 py-1">
-                                                        <Clock className="w-3 h-3" /> Late
-                                                    </Badge>
-                                                ) : (
-                                                    <Badge variant="outline" className="text-emerald-600 border-emerald-200 bg-emerald-50 gap-1.5 py-1">
-                                                        <CheckCircle className="w-3 h-3" /> On Time
-                                                    </Badge>
-                                                )}
-                                            </div>
-                                        ) : (
-                                            <Badge variant="outline" className="text-slate-400 border-slate-200 bg-slate-50 py-1">
-                                                Missing
+                                        <div>
+                                            <CardTitle className="text-base font-black text-slate-900">
+                                                {sub.studentName}
+                                            </CardTitle>
+                                            <CardDescription className="text-xs font-mono">
+                                                {sub.admissionNumber || sub.matricNumber || `Student #${sub.studentId}`} •
+                                                Submitted {sub.submittedAt ? new Date(sub.submittedAt).toLocaleString() : ""}
+                                            </CardDescription>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        {sub.status === "late" && (
+                                            <Badge className="bg-rose-100 text-rose-700 border-none text-[10px]">
+                                                Late Submission
                                             </Badge>
                                         )}
-                                    </TableCell>
-                                    <TableCell className="text-slate-500 text-sm">
-                                        {submission ? new Date(submission.submittedAt).toLocaleString() : "-"}
-                                    </TableCell>
-                                    <TableCell>
-                                        {submission?.score !== null && submission?.score !== undefined ? (
-                                            <div className="font-bold text-indigo-600">
-                                                {submission.score} / {assignment.maxScore}
-                                            </div>
-                                        ) : submission ? (
-                                            <span className="text-amber-500 text-xs font-semibold uppercase tracking-tighter">Needs Grading</span>
-                                        ) : "-"}
-                                    </TableCell>
-                                    <TableCell className="text-right">
-                                        {submission ? (
-                                            <Link
-                                                href={`/staff/grading/submission/${submission.id}`}
-                                                className="inline-flex items-center justify-center h-8 px-3 rounded-lg text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 transition-all"
-                                            >
-                                                {submission.score !== null ? "Review Result" : "Grade Submission"}
-                                            </Link>
+                                        {isGraded ? (
+                                            <Badge className="bg-emerald-100 text-emerald-700 border-none text-xs font-black">
+                                                <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
+                                                Graded: {sub.score} / {assignment.maxScore || 100}
+                                            </Badge>
                                         ) : (
-                                            <Button variant="ghost" size="sm" disabled className="text-slate-300">
-                                                No Submission
-                                            </Button>
+                                            <Badge className="bg-amber-100 text-amber-700 border-none text-xs font-bold">
+                                                Awaiting Grade
+                                            </Badge>
                                         )}
-                                    </TableCell>
-                                </TableRow>
-                            );
-                        })}
-                    </TableBody>
-                </Table>
+                                    </div>
+                                </CardHeader>
 
-                {enrolledStudents.length === 0 && (
-                    <div className="p-12 text-center text-slate-400">
-                        <AlertCircle className="w-12 h-12 mx-auto mb-4 opacity-20" />
-                        <p>No students are currently enrolled in this course.</p>
-                    </div>
+                                <CardContent className="p-5 grid grid-cols-1 lg:grid-cols-12 gap-6">
+                                    {/* Student's Answer */}
+                                    <div className="lg:col-span-7 space-y-3">
+                                        <p className="text-[11px] font-black uppercase text-slate-400">
+                                            Student&apos;s Submission
+                                        </p>
+                                        {sub.onlineText ? (
+                                            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-800 whitespace-pre-wrap">
+                                                {sub.onlineText}
+                                            </div>
+                                        ) : (
+                                            <p className="text-xs italic text-slate-400">No text answer entered.</p>
+                                        )}
+
+                                        <div className="flex flex-wrap gap-2">
+                                            {sub.fileUrl && (
+                                                <a
+                                                    href={sub.fileUrl}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold hover:bg-indigo-100"
+                                                >
+                                                    <FileText className="w-3.5 h-3.5" />
+                                                    Open Uploaded File
+                                                    <ExternalLink className="w-3 h-3" />
+                                                </a>
+                                            )}
+                                            {sub.externalLinks?.map((lnk: any, i: number) => (
+                                                <a
+                                                    key={i}
+                                                    href={lnk.url}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50 text-blue-700 text-xs font-bold hover:bg-blue-100"
+                                                >
+                                                    <ExternalLink className="w-3.5 h-3.5" />
+                                                    {lnk.title || lnk.url}
+                                                </a>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    {/* Teacher Grading Panel */}
+                                    <div className="lg:col-span-5 bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-3">
+                                        <p className="text-[11px] font-black uppercase text-slate-500">
+                                            Grade &amp; Feedback
+                                        </p>
+                                        <div className="flex items-center gap-2">
+                                            <Input
+                                                type="number"
+                                                min={0}
+                                                max={assignment.maxScore || 100}
+                                                placeholder={`Score (0 - ${assignment.maxScore || 100})`}
+                                                value={entry.score}
+                                                onChange={(e) =>
+                                                    setGrades({
+                                                        ...grades,
+                                                        [sub.submissionId]: { ...entry, score: e.target.value },
+                                                    })
+                                                }
+                                                className="bg-white rounded-xl font-black text-base w-36"
+                                            />
+                                            <span className="text-xs font-bold text-slate-500">
+                                                / {assignment.maxScore || 100} pts
+                                            </span>
+                                        </div>
+                                        <Textarea
+                                            rows={3}
+                                            placeholder="Write constructive feedback for the student..."
+                                            value={entry.feedback}
+                                            onChange={(e) =>
+                                                setGrades({
+                                                    ...grades,
+                                                    [sub.submissionId]: { ...entry, feedback: e.target.value },
+                                                })
+                                            }
+                                            className="bg-white rounded-xl text-xs"
+                                        />
+                                        <Button
+                                            onClick={() => handleSaveGrade(sub.submissionId)}
+                                            disabled={savingId === sub.submissionId}
+                                            className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl gap-2 text-xs"
+                                        >
+                                            {savingId === sub.submissionId ? (
+                                                <Loader2 className="w-4 h-4 animate-spin" />
+                                            ) : (
+                                                <Save className="w-4 h-4" />
+                                            )}
+                                            {isGraded ? "Update Grade" : "Save Grade"}
+                                        </Button>
+                                    </div>
+                                </CardContent>
+                            </Card>
+                        );
+                    })
                 )}
             </div>
+
+            {/* Not Yet Submitted */}
+            {notSubmitted.length > 0 && (
+                <Card className="rounded-2xl border-slate-200">
+                    <CardHeader className="pb-3">
+                        <CardTitle className="text-sm font-black uppercase text-slate-500 flex items-center gap-2">
+                            <AlertCircle className="w-4 h-4 text-amber-500" />
+                            Not Yet Submitted ({notSubmitted.length})
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                        {notSubmitted.map((st) => (
+                            <div
+                                key={st.studentId}
+                                className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs"
+                            >
+                                <User className="w-4 h-4 text-slate-400" />
+                                <div>
+                                    <div className="font-bold text-slate-800">{st.studentName}</div>
+                                    <div className="text-[10px] font-mono text-slate-400">
+                                        {st.admissionNumber || st.matricNumber || `ID #${st.studentId}`}
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
+                    </CardContent>
+                </Card>
+            )}
         </div>
     );
 }

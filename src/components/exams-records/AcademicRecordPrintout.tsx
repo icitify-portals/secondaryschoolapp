@@ -5,6 +5,14 @@ import { getStudentAcademicRecord } from "@/actions/exams-records";
 import { Loader2, Printer, GraduationCap, School, ChevronLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { K12ReportCard } from "./ResultTemplates";
+import { getBranchCurriculumConfig, getCustomReportTemplates } from "@/actions/branch-templates";
+import {
+    REPORT_TEMPLATE_CATALOG,
+    resolveTemplateForStudent,
+    type BranchCurriculumConfig,
+    type CustomReportTemplateDefinition,
+    type ReportTemplateCode,
+} from "@/lib/report-templates-config";
 
 export default function AcademicRecordPrintout({ studentId }: { studentId: number }) {
     const [data, setData] = useState<any>(null);
@@ -12,6 +20,9 @@ export default function AcademicRecordPrintout({ studentId }: { studentId: numbe
     const [issuedDate, setIssuedDate] = useState<string>("");
     const [verificationCode, setVerificationCode] = useState<string>("");
     const [selectedTerm, setSelectedTerm] = useState<string | null>(null);
+    const [curriculum, setCurriculum] = useState<BranchCurriculumConfig | null>(null);
+    const [customTemplates, setCustomTemplates] = useState<CustomReportTemplateDefinition[]>([]);
+    const [activeTemplate, setActiveTemplate] = useState<ReportTemplateCode>("secondary_standard");
 
     useEffect(() => {
         setIssuedDate(new Date().toLocaleDateString("en-US"));
@@ -21,9 +32,25 @@ export default function AcademicRecordPrintout({ studentId }: { studentId: numbe
     useEffect(() => {
         async function load() {
             setLoading(true);
-            const res = await getStudentAcademicRecord(studentId);
+            const [res, customRes] = await Promise.all([
+                getStudentAcademicRecord(studentId),
+                getCustomReportTemplates(),
+            ]);
+            if (customRes.success) {
+                setCustomTemplates(customRes.templates);
+            }
             if (res.success) {
                 setData(res.data);
+                const unitId = res.data?.student?.unitId;
+                if (unitId) {
+                    const currRes = await getBranchCurriculumConfig(unitId);
+                    if (currRes.success && currRes.config) {
+                        setCurriculum(currRes.config);
+                        setActiveTemplate(
+                            resolveTemplateForStudent(currRes.config, res.data?.student?.currentLevel)
+                        );
+                    }
+                }
             }
             setLoading(false);
         }
@@ -55,19 +82,59 @@ export default function AcademicRecordPrintout({ studentId }: { studentId: numbe
     });
 
     if (isK12 && selectedTerm) {
+        const enrichedData = { ...data, curriculum };
         return (
             <div className="max-w-[1600px] w-full mx-auto space-y-6">
-                 <div className="flex justify-between items-center print:hidden">
+                 <div className="flex flex-wrap justify-between items-center gap-3 print:hidden">
                     <Button variant="ghost" onClick={() => setSelectedTerm(null)} className="gap-2 font-bold text-slate-500">
                         <ChevronLeft className="w-4 h-4" />
                         Back to Summary
                     </Button>
-                    <Button onClick={() => window.print()} className="bg-slate-900 gap-2 font-bold rounded-xl h-12 shadow-xl">
-                        <Printer className="w-5 h-5" />
-                        Print Report Card
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                            size="sm"
+                            variant={activeTemplate === "midterm_report" ? "default" : "outline"}
+                            onClick={() => setActiveTemplate("midterm_report")}
+                            className="rounded-xl text-xs font-bold h-11"
+                        >
+                            Mid-Term Report
+                        </Button>
+                        <Button
+                            size="sm"
+                            variant={activeTemplate === "annual_progress" ? "default" : "outline"}
+                            onClick={() => setActiveTemplate("annual_progress")}
+                            className="rounded-xl text-xs font-bold h-11"
+                        >
+                            Annual Report
+                        </Button>
+                        <select
+                            value={activeTemplate}
+                            onChange={(e) => setActiveTemplate(e.target.value as ReportTemplateCode)}
+                            className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700"
+                        >
+                            {REPORT_TEMPLATE_CATALOG.map((t) => (
+                                <option key={t.code} value={t.code}>
+                                    {t.name}
+                                </option>
+                            ))}
+                            {customTemplates.map((t) => (
+                                <option key={t.code} value={t.code}>
+                                    ★ {t.name}
+                                </option>
+                            ))}
+                        </select>
+                        <Button onClick={() => window.print()} className="bg-slate-900 gap-2 font-bold rounded-xl h-11 shadow-xl">
+                            <Printer className="w-5 h-5" />
+                            Print Report Card
+                        </Button>
+                    </div>
                 </div>
-                <K12ReportCard data={data} term={selectedTerm} />
+                <K12ReportCard
+                    data={enrichedData}
+                    term={selectedTerm}
+                    templateCode={activeTemplate}
+                    customTemplates={customTemplates}
+                />
             </div>
         );
     }

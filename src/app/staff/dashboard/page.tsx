@@ -1,672 +1,503 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-    Calendar,
-    Clock,
-    FileText,
-    CheckCircle,
-    XCircle,
     AlertCircle,
-    Loader2,
-    Plus,
-    X,
-    GraduationCap,
+    ArrowUpRight,
     BookOpen,
-    Users,
-    Map,
-    Video,
-    ClipboardCheck,
     BrainCircuit,
+    Calculator,
+    Calendar,
+    ClipboardCheck,
+    FileSpreadsheet,
+    GraduationCap,
+    KeyRound,
+    Loader2,
     NotebookPen,
-    Smartphone,
-    ArrowUpRight
+    QrCode,
+    User,
+    Users,
 } from "lucide-react";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Label } from "@/components/ui/label";
-import {
-    getStaffProfileByUserId,
-    getLeaveBalances,
-    submitLeaveRequest,
-    getMyLeaveRequests
-} from "@/actions/hr_leave";
-import { clockIn, clockOut, getTodayAttendance } from "@/actions/hr_attendance";
-import { useSession } from "next-auth/react";
-import {
-    getLecturerDashboardStats,
-    getHODDashboardStats,
-    getDeanDashboardStats
-} from "@/actions/dashboards";
-import { isUserHOD, isUserDean } from "@/actions/timetable";
-import { cn } from "@/lib/utils";
-import { createClassSession } from "@/actions/live-class";
-import { useRouter } from "next/navigation";
-import { toast } from "sonner";
-import { getTeacherDashboardData } from "@/actions/teachers";
-import TeacherProgressStats from "@/components/lms/TeacherProgressStats";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { getMinaretTeacherDashboard } from "@/actions/teacher-dashboard";
+import { useBranch } from "@/providers/BranchProvider";
+import { BranchActivityBanner } from "@/components/BranchActivityBanner";
+
+interface DashboardData {
+    teacher: {
+        name: string;
+        email: string;
+        role: string;
+        staffId: string;
+        title: string;
+        jobTitle: string;
+        qualification: string;
+        expertise: string;
+    };
+    session: {
+        id: number;
+        name: string;
+        term: number;
+    };
+    stats: {
+        assignedSubjectClasses: number;
+        uniqueSubjects: number;
+        uniqueClasses: number;
+        classTeacherArmsCount: number;
+        totalStudents: number;
+    };
+    subjectAssignments: Array<{
+        courseId: number;
+        courseCode: string;
+        courseName: string;
+        groupId: number;
+        groupName: string;
+        level: number | null;
+        studentCount: number;
+    }>;
+    classTeacherArms: Array<{
+        groupId: number;
+        groupName: string;
+        level: number | null;
+        studentCount: number;
+    }>;
+}
+
+const TERM_NAME: Record<number, string> = {
+    1: "First Term",
+    2: "Second Term",
+    3: "Third Term",
+};
 
 export default function StaffDashboardPage() {
-    const { data: session } = useSession();
-    const router = useRouter();
-    const [profile, setProfile] = useState(null as any);
-    const [balances, setBalances] = useState(null as any);
-    const [requests, setRequests] = useState([] as any[]);
+    const { branchBranding } = useBranch();
     const [loading, setLoading] = useState(true);
-    const [showLeaveForm, setShowLeaveForm] = useState(false);
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const [isStartingClass, setIsStartingClass] = useState(null as string | null);
-    const [todayAttendance, setTodayAttendance] = useState(null as any);
-
-    // Role-specific states
-    const [isHOD, setIsHODState] = useState(false);
-    const [isDean, setIsDeanState] = useState(false);
-    const [lecturerStats, setLecturerStats] = useState(null as any);
-    const [hodStats, setHodStats] = useState(null as any);
-    const [deanStats, setDeanStats] = useState(null as any);
-    const [k12Data, setK12Data] = useState(null as any);
-
-    // Live Class State
-    const [showStartClassDialog, setShowStartClassDialog] = useState(false);
-    const [selectedCourseForLive, setSelectedCourseForLive] = useState(null as { id: number; code: string; name: string } | null);
-    const [liveMode, setLiveMode] = useState('meeting' as 'meeting' | 'webinar');
+    const [error, setError] = useState<string | null>(null);
+    const [data, setData] = useState<DashboardData | null>(null);
 
     useEffect(() => {
-        if (session?.user?.id) {
-            fetchData();
-        }
-    }, [session]);
-
-    const fetchData = async () => {
-        if (!session?.user?.id) return;
-        setLoading(true);
-        const userId = parseInt(session.user.id);
-        const prof = await getStaffProfileByUserId(userId);
-
-        if (prof) {
-            setProfile(prof);
-            const [balData, reqData, lStats, kData, attData] = await Promise.all([
-                getLeaveBalances(prof.id),
-                getMyLeaveRequests(),
-                getLecturerDashboardStats(prof.id),
-                getTeacherDashboardData(prof.id),
-                getTodayAttendance()
-            ]);
-            setBalances(balData);
-            setRequests(reqData);
-            setLecturerStats(lStats);
-            setK12Data(kData);
-            setTodayAttendance(attData);
-
-            // Role Checks
-            if (prof.departmentId) {
-                const [hodStatus, deanStatus] = await Promise.all([
-                    isUserHOD(userId, prof.departmentId),
-                    prof.department?.facultyId ? isUserDean(userId, prof.department.facultyId) : Promise.resolve(false)
-                ]);
-
-                setIsHODState(hodStatus);
-                setIsDeanState(deanStatus);
-
-                if (hodStatus) {
-                    const hStats = await getHODDashboardStats(prof.departmentId);
-                    setHodStats(hStats);
-                }
-
-                if (deanStatus && prof.department?.facultyId) {
-                    const dStats = await getDeanDashboardStats(prof.department.facultyId);
-                    setDeanStats(dStats);
-                }
+        let mounted = true;
+        getMinaretTeacherDashboard().then((res: any) => {
+            if (!mounted) return;
+            if (res.success) {
+                setData(res);
+            } else {
+                setError(res.error || "Unable to load teacher dashboard.");
             }
-        }
-        setLoading(false);
-    };
-
-    const handleClockInOut = async (type: 'in' | 'out') => {
-        setIsSubmitting(true);
-        const res = type === 'in' ? await clockIn() : await clockOut();
-        if (res.success) {
-            toast.success(`Successfully clocked ${type}.`);
-            fetchData();
-        } else {
-            toast.error(res.error);
-        }
-        setIsSubmitting(false);
-    };
-
-    const handleLeaveSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setIsSubmitting(true);
-        const formData = new FormData(e.currentTarget as HTMLFormElement);
-        const res = await submitLeaveRequest({
-            type: formData.get("type") as any,
-            startDate: formData.get("startDate") as string,
-            endDate: formData.get("endDate") as string,
-            reason: formData.get("reason") as string,
+            setLoading(false);
         });
-
-        if (res.success) {
-            setShowLeaveForm(false);
-            fetchData();
-        } else {
-            alert(res.error);
-        }
-        setIsSubmitting(false);
-    };
-
-    const handleStartClass = (courseId: number, courseCode: string, courseName: string) => {
-        setSelectedCourseForLive({ id: courseId, code: courseCode, name: courseName });
-        setLiveMode('meeting'); // Default
-        setShowStartClassDialog(true);
-    };
-
-    const confirmStartClass = async () => {
-        if (!selectedCourseForLive) return;
-
-        setIsStartingClass(selectedCourseForLive.code);
-        try {
-            const result = await createClassSession(
-                selectedCourseForLive.id,
-                `${selectedCourseForLive.code} Live Session`,
-                undefined,
-                liveMode
-            );
-            setShowStartClassDialog(false);
-            setIsStartingClass(null);
-            router.push(`/live/${selectedCourseForLive.id}/${result.id}`);
-        } catch (error: any) {
-            toast.error(error.message);
-            setIsStartingClass(null);
-            setShowStartClassDialog(false);
-        }
-    };
+        return () => {
+            mounted = false;
+        };
+    }, []);
 
     if (loading) {
         return (
-            <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center text-slate-500">
-                <Loader2 className="w-8 h-8 animate-spin text-indigo-600 mb-2" />
-                <p className="text-xs font-semibold text-slate-600">Loading Staff Console...</p>
+            <div className="flex items-center justify-center min-h-[60vh] text-blue-700 gap-2 font-semibold">
+                <Loader2 className="w-5 h-5 animate-spin" /> Loading Minaret Teacher Workspace...
             </div>
         );
     }
 
-    if (!profile) {
+    if (error || !data) {
         return (
-            <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-                <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center max-w-md shadow-lg">
-                    <AlertCircle className="w-12 h-12 text-amber-500 mx-auto mb-4 animate-pulse" />
-                    <h2 className="text-xl font-bold text-slate-800">Staff Profile Not Linked</h2>
-                    <p className="text-slate-500 text-xs mt-2 leading-relaxed">
-                        Your user account is not currently linked to an active staff profile record. Please contact the University HR unit to configure your staff credentials.
-                    </p>
-                </div>
+            <div className="max-w-xl mx-auto mt-12 p-6 rounded-2xl bg-red-50 border border-red-200 text-red-800 flex items-center gap-3">
+                <AlertCircle className="w-5 h-5 shrink-0" />
+                <span className="text-sm font-medium">{error || "Failed to load dashboard."}</span>
             </div>
         );
     }
+
+    const { teacher, session, stats, subjectAssignments, classTeacherArms } = data;
+
+    const kpiCards = [
+        {
+            title: "Digital C.A. Sheet",
+            value: stats.assignedSubjectClasses,
+            subtitle: `${stats.uniqueSubjects} subject(s) across ${stats.uniqueClasses} class arm(s)`,
+            href: "/staff/ca-sheet",
+            icon: Calculator,
+            cardClass: "bg-gradient-to-br from-blue-700 via-blue-800 to-indigo-900 text-white border-transparent shadow-blue-900/20",
+            iconClass: "bg-white/20 text-white ring-1 ring-white/30 shadow-inner",
+            isPrimary: true,
+        },
+        {
+            title: "Students Taught",
+            value: stats.totalStudents,
+            subtitle: "Enter scores & view class results",
+            href: "/staff/results",
+            icon: Users,
+            cardClass: "bg-gradient-to-br from-white to-sky-50/80 border-sky-200/80 text-slate-900",
+            iconClass: "bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-md shadow-sky-500/30",
+            isPrimary: false,
+        },
+        {
+            title: "Class Teacher Arms",
+            value: stats.classTeacherArmsCount,
+            subtitle: "Attendance, affective & dossier comments",
+            href: "/staff/class-dossier",
+            icon: ClipboardCheck,
+            cardClass: "bg-gradient-to-br from-white to-amber-50/80 border-amber-200/80 text-slate-900",
+            iconClass: "bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-md shadow-amber-500/30",
+            isPrimary: false,
+        },
+        {
+            title: "Assignments",
+            value: "Manage",
+            subtitle: "Create homework & grade submissions",
+            href: "/staff/assignments",
+            icon: NotebookPen,
+            cardClass: "bg-gradient-to-br from-white to-indigo-50/80 border-indigo-200/80 text-slate-900",
+            iconClass: "bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-md shadow-indigo-500/30",
+            isPrimary: false,
+        },
+    ];
+
+    const quickModules = [
+        {
+            title: "Digital C.A. Sheet",
+            description: "Record Quiz, Practical, Project, Class-Work, Assignment, 1st/2nd C.A., Exam 60% & export Landscape PDF.",
+            href: "/staff/ca-sheet",
+            icon: FileSpreadsheet,
+            badge: "Primary",
+            iconClass: "bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-md shadow-blue-600/30",
+            badgeClass: "bg-blue-100 text-blue-800",
+            cardTint: "hover:border-blue-300 bg-gradient-to-br from-white to-blue-50/40",
+        },
+        {
+            title: "Result Grading",
+            description: "Quick score sheet entry and class broadsheet overview per term.",
+            href: "/staff/results",
+            icon: GraduationCap,
+            badge: "Results",
+            iconClass: "bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-md shadow-sky-500/30",
+            badgeClass: "bg-sky-100 text-sky-800",
+            cardTint: "hover:border-sky-300 bg-gradient-to-br from-white to-sky-50/40",
+        },
+        {
+            title: "Master Broadsheet",
+            description: "Whole-class result matrix, subject averages, grade analytics & Landscape PDF/Excel export.",
+            href: "/admin/k12/broadsheet",
+            icon: FileSpreadsheet,
+            badge: "Broadsheet",
+            iconClass: "bg-gradient-to-br from-blue-700 to-sky-600 text-white shadow-md shadow-blue-600/30",
+            badgeClass: "bg-blue-100 text-blue-800",
+            cardTint: "hover:border-blue-300 bg-gradient-to-br from-white to-blue-50/50",
+        },
+        {
+            title: "Class Teacher Dossier",
+            description: "Grade affective/psychomotor traits, attendance summary & class teacher remarks.",
+            href: "/staff/class-dossier",
+            icon: ClipboardCheck,
+            badge: "Class Teacher",
+            iconClass: "bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-md shadow-amber-500/30",
+            badgeClass: "bg-amber-100 text-amber-800",
+            cardTint: "hover:border-amber-300 bg-gradient-to-br from-white to-amber-50/40",
+        },
+        {
+            title: "Assignments",
+            description: "Post class assignments, set deadlines, and grade student submissions.",
+            href: "/staff/assignments",
+            icon: NotebookPen,
+            badge: "Homework",
+            iconClass: "bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-md shadow-indigo-500/30",
+            badgeClass: "bg-indigo-100 text-indigo-800",
+            cardTint: "hover:border-indigo-300 bg-gradient-to-br from-white to-indigo-50/40",
+        },
+        {
+            title: "Lesson Notes",
+            description: "Upload and organize lesson notes and learning materials for your subjects.",
+            href: "/staff/courses",
+            icon: BookOpen,
+            badge: "Curriculum",
+            iconClass: "bg-gradient-to-br from-cyan-500 to-teal-600 text-white shadow-md shadow-cyan-500/30",
+            badgeClass: "bg-cyan-100 text-cyan-800",
+            cardTint: "hover:border-cyan-300 bg-gradient-to-br from-white to-cyan-50/40",
+        },
+        {
+            title: "Weekly Timetable",
+            description: "View your teaching periods across JSS and SSS class arms.",
+            href: "/staff/timetable",
+            icon: Calendar,
+            badge: "Schedule",
+            iconClass: "bg-gradient-to-br from-blue-500 to-cyan-600 text-white shadow-md shadow-blue-500/30",
+            badgeClass: "bg-blue-100 text-blue-800",
+            cardTint: "hover:border-blue-300 bg-gradient-to-br from-white to-blue-50/40",
+        },
+        {
+            title: "CBT Quizzes",
+            description: "Create objective tests and practice quizzes for students.",
+            href: "/staff/quizzes",
+            icon: BrainCircuit,
+            badge: "Assessment",
+            iconClass: "bg-gradient-to-br from-violet-500 to-purple-600 text-white shadow-md shadow-violet-500/30",
+            badgeClass: "bg-violet-100 text-violet-800",
+            cardTint: "hover:border-violet-300 bg-gradient-to-br from-white to-violet-50/40",
+        },
+        {
+            title: "E-Attendance Terminal",
+            description: "View daily attendance records and QR clock-in/clock-out analytics.",
+            href: "/admin/e-attendance",
+            icon: QrCode,
+            badge: "Attendance",
+            iconClass: "bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-md shadow-emerald-500/30",
+            badgeClass: "bg-emerald-100 text-emerald-800",
+            cardTint: "hover:border-emerald-300 bg-gradient-to-br from-white to-emerald-50/40",
+        },
+        {
+            title: "Username & Password",
+            description: "Customize your portal login username and password anytime.",
+            href: "/account",
+            icon: KeyRound,
+            badge: "Account",
+            iconClass: "bg-gradient-to-br from-slate-700 to-blue-800 text-white shadow-md shadow-slate-600/30",
+            badgeClass: "bg-slate-200 text-slate-800",
+            cardTint: "hover:border-slate-400 bg-gradient-to-br from-white to-slate-50/70",
+        },
+        {
+            title: "My Staff Profile",
+            description: "View and update your personal details, photo, and digital signature.",
+            href: "/profile",
+            icon: User,
+            badge: "Profile",
+            iconClass: "bg-gradient-to-br from-rose-500 to-pink-600 text-white shadow-md shadow-rose-500/30",
+            badgeClass: "bg-rose-100 text-rose-800",
+            cardTint: "hover:border-rose-300 bg-gradient-to-br from-white to-rose-50/40",
+        },
+    ];
 
     return (
-        <div className="p-5 md:p-6 max-w-[1600px] w-full mx-auto space-y-6 bg-slate-50 min-h-screen text-slate-800 relative">
-            
-            {/* 1. Header & Digital ID Bento Banner (Eliminates the bulky isolated profile card) */}
-            <div className="relative overflow-hidden bg-gradient-to-br from-emerald-800 via-emerald-950 to-teal-950 border border-slate-200 rounded-2xl p-6 shadow-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-5 text-white">
-                <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none -z-10" />
-                
-                <div className="space-y-2">
-                    <div className="flex items-center gap-2">
-                        <span className="bg-emerald-950/80 text-emerald-300 border border-emerald-800/40 text-xs px-3 py-1 rounded-full font-bold uppercase tracking-wider font-mono">
-                            Digital Command Center
-                        </span>
-                        <span className="text-emerald-600 text-xs">•</span>
-                        <span className="text-xs text-slate-200 font-mono">ID: {profile.staffId}</span>
+        <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+            {/* Hero Welcome Banner */}
+            <div className="rounded-3xl bg-gradient-to-r from-blue-950 via-blue-800 to-blue-700 p-6 sm:p-8 text-white shadow-lg flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                <div className="space-y-1.5">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-sky-200 text-xs font-bold tracking-wide">
+                        <GraduationCap className="w-3.5 h-3.5" />
+                        {branchBranding?.name || "Minaret Portal"} · {session.name} · {TERM_NAME[session.term] || `Term ${session.term}`}
                     </div>
-                    <h1 className="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white via-slate-100 to-slate-300 tracking-tight leading-none animate-pulse">
-                        Welcome back, {session?.user?.name || "Lecturer"}
+                    <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                        Welcome, {teacher.title ? `${teacher.title} ` : ""}{teacher.name}
                     </h1>
-                    <p className="text-sm text-slate-200 font-medium">
-                        {profile.jobTitle} • {profile.rank || 'Academic Staff'} • Grade {profile.gradeLevel || 'L1'}
+                    <p className="text-sm text-blue-100">
+                        {teacher.jobTitle}
+                        {teacher.staffId ? ` · ${teacher.staffId}` : ""}
+                        {teacher.qualification ? ` · ${teacher.qualification}` : ""}
                     </p>
                 </div>
 
-                <div className="flex items-center gap-2 flex-wrap">
-                    {!todayAttendance?.clockIn ? (
-                        <Button 
-                            onClick={() => handleClockInOut('in')}
-                            disabled={isSubmitting}
-                            variant="default" className="bg-emerald-500 hover:bg-emerald-400 text-white rounded-xl text-xs font-bold uppercase tracking-wider h-10 px-6 flex items-center gap-2 shadow-lg shadow-emerald-500/20">
-                            <Clock className="w-4 h-4" />
-                            Clock In (Campus IP Only)
-                        </Button>
-                    ) : !todayAttendance?.clockOut ? (
-                        <Button 
-                            onClick={() => handleClockInOut('out')}
-                            disabled={isSubmitting}
-                            variant="destructive" className="rounded-xl text-xs font-bold uppercase tracking-wider h-10 px-6 flex items-center gap-2 shadow-lg">
-                            <Clock className="w-4 h-4" />
-                            Clock Out
-                        </Button>
-                    ) : (
-                        <div className="bg-white/10 px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 text-emerald-300">
-                            <CheckCircle className="w-4 h-4" />
-                            Attendance Logged
-                        </div>
-                    )}
-                    <Button variant="outline" className="bg-white/15 border-white/20 hover:bg-white/25 text-white rounded-xl text-xs font-bold uppercase tracking-wider h-10 px-4 flex items-center gap-2 shadow-md">
-                        <Smartphone className="w-4 h-4 text-emerald-300" />
-                        Digital ID
-                    </Button>
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <Link
+                        href="/staff/ca-sheet"
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-blue-900 font-bold text-sm hover:bg-sky-50 transition-all shadow"
+                    >
+                        <Calculator className="w-4 h-4" />
+                        Open C.A. Sheet
+                        <ArrowUpRight className="w-4 h-4" />
+                    </Link>
+                    <Link
+                        href="/account"
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-semibold text-sm transition-all"
+                    >
+                        <KeyRound className="w-4 h-4" />
+                        Change Login
+                    </Link>
                 </div>
             </div>
 
-            {/* 2. Compact Leave Balances Pill Strip (Replaces bulky full cards grid) */}
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                {[
-                    { label: "Annual Leave", key: "annual", color: "text-emerald-700", bg: "bg-emerald-50 border-emerald-100" },
-                    { label: "Sick Leave", key: "sick", color: "text-rose-700", bg: "bg-rose-50 border-rose-100" },
-                    { label: "Maternity", key: "maternity", color: "text-purple-700", bg: "bg-purple-50 border-purple-100" },
-                    { label: "Study Leave", key: "study", color: "text-amber-700", bg: "bg-amber-50 border-amber-100" },
-                    { label: "Casual Leave", key: "casual", color: "text-teal-700", bg: "bg-teal-50 border-teal-100" },
-                ].map((item) => (
-                    <div key={item.key} className={cn("border rounded-xl p-3.5 shadow-sm transition-all flex items-center justify-between gap-3", item.bg)}>
-                        <div className="space-y-1">
-                            <p className="text-xs font-bold uppercase text-slate-500 tracking-wider leading-none">{item.label}</p>
-                            <p className={cn("text-lg font-black tracking-tight leading-none mt-1", item.color)}>
-                                {balances?.[item.key] ?? 0} <span className="text-[10px] text-slate-400 font-bold uppercase">Days</span>
-                            </p>
-                        </div>
-                    </div>
-                ))}
-            </div>
-
-            {/* 3. Main Multi-Module Bento Board (Closes all vertical gaps) */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-                
-                {/* Column 1 & 2: Main Staff Duties (Assigned Courses + Virtual Live Classes + Leave Admin) */}
-                <div className="lg:col-span-2 space-y-5">
-                    
-                    {/* Courses & Virtual Classrooms Unified Bento Box */}
-                    <Card className="-200 p-5 space-y-4 hover:-350 transition-all flex flex-col justify-between border-none shadow-xl rounded-[2rem] bg-white group overflow-hidden hover:shadow-2xl transition-all duration-300">
-                        <div>
-                            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                                <h3 className="font-bold text-slate-700 flex items-center gap-2 text-sm uppercase tracking-wider">
-                                    <BookOpen className="w-5 h-5 text-emerald-600" />
-                                    Virtual Classroom & Courses
-                                </h3>
-                                <div className="flex items-center gap-4 text-xs font-bold text-slate-500">
-                                    <span>Courses: <strong className="text-slate-800 font-black">{lecturerStats?.courses || 0}</strong></span>
-                                    <span>Hours: <strong className="text-slate-800 font-black">{lecturerStats?.hours || 0} hrs/wk</strong></span>
-                                </div>
-                            </div>
-
-                            {/* Go Live classrooms lists */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
-                                {lecturerStats?.assignments?.length > 0 ? (
-                                    lecturerStats.assignments.map((assignment: any) => (
-                                        <div key={assignment.id} className="bg-slate-50 border border-slate-200/60 rounded-xl p-3.5 flex items-center justify-between gap-3 text-sm group hover:border-emerald-350 transition-all">
-                                            <div className="space-y-1 max-w-[150px]">
-                                                <p className="font-bold text-slate-800 truncate uppercase text-sm">{assignment.courseCode}</p>
-                                                <p className="text-xs text-slate-500 font-medium truncate">{assignment.courseName}</p>
-                                            </div>
-                                            <button
-                                                disabled={isStartingClass === assignment.courseCode}
-                                                onClick={() => handleStartClass(assignment.courseId, assignment.courseCode, assignment.courseName)}
-                                                className="bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-700 border border-emerald-200 font-bold py-1.5 px-3.5 rounded-lg text-xs flex items-center gap-1 transition-all"
-                                            >
-                                                {isStartingClass === assignment.courseCode ? (
-                                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                                ) : (
-                                                    <>Go Live <ArrowUpRight className="w-3.5 h-3.5" /></>
-                                                )}
-                                            </button>
-                                        </div>
-                                    ))
-                                ) : (
-                                    <p className="text-xs text-slate-500 italic py-2 col-span-2 text-center">No assigned courses found.</p>
-                                )}
-                            </div>
-                        </div>
-
-                        <Link href="/staff/courses">
-                            <button className="w-full bg-slate-900 hover:bg-slate-850 text-white font-bold py-2.5 rounded-lg text-xs uppercase tracking-wider transition-all mt-4">
-                                Manage My Course Catalog
-                            </button>
-                        </Link>
-                    </Card>
-
-                    {/* Role-Specific Admin Card (Unified HOD and Dean side-by-side to save spaces) */}
-                    {(isHOD || isDean || (session?.user as any)?.role === 'admin') && (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                            
-                            {/* HOD Card */}
-                            {(isHOD || (session?.user as any)?.role === 'admin') && (
-                                <Card className="-200 p-4.5 flex flex-col justify-between hover:-350 transition-all -4 -amber-500 border-none shadow-xl rounded-[2rem] bg-white group overflow-hidden hover:shadow-2xl transition-all duration-300">
-                                    <div>
-                                        <h4 className="text-xs font-bold text-amber-600 uppercase tracking-widest flex items-center gap-1.5 mb-3">
-                                            <Users className="w-4.5 h-4.5" />
-                                            Dept. Admin (HOD)
-                                        </h4>
-                                        <div className="bg-slate-50 border border-slate-100 rounded-lg p-3.5 text-xs space-y-2 mb-4">
-                                            <div className="flex justify-between">
-                                                <span className="text-slate-500">Department Staff:</span>
-                                                <span className="font-bold text-slate-800">{hodStats?.staffCount || 0} Lecturers</span>
-                                            </div>
-                                            <div className="flex justify-between items-center">
-                                                <span className="text-slate-500">Timetable Status:</span>
-                                                <span className={cn(
-                                                    "px-2.5 py-0.5 rounded text-[10px] font-bold capitalize border",
-                                                    hodStats?.submissionStatus === 'approved' ? "bg-emerald-50 text-emerald-700 border-emerald-200" :
-                                                    hodStats?.submissionStatus === 'pending_approval' ? "bg-amber-50 text-amber-700 border-amber-250" : "bg-slate-100 text-slate-650 border-slate-200"
-                                                )}>
-                                                    {hodStats?.submissionStatus || 'Draft'}
-                                                </span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <Link href="/admin/hod">
-                                        <button className="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold py-2.5 rounded-lg text-xs uppercase tracking-wider transition-all">
-                                            Department Command Desk
-                                        </button>
-                                    </Link>
-                                </Card>
-                             )}
- 
-                             {/* Dean Card */}
-                             {(isDean || (session?.user as any)?.role === 'admin') && (
-                                 <Card className="-200 p-4.5 flex flex-col justify-between hover:-350 transition-all -4 -emerald-600 border-none shadow-xl rounded-[2rem] bg-white group overflow-hidden hover:shadow-2xl transition-all duration-300">
-                                     <div>
-                                         <h4 className="text-xs font-bold text-emerald-700 uppercase tracking-widest flex items-center gap-1.5 mb-3">
-                                             <Map className="w-4.5 h-4.5" />
-                                             Faculty Governance (Dean)
-                                         </h4>
-                                         <div className="bg-slate-50 border border-slate-100 rounded-lg p-3.5 text-xs space-y-2 mb-4">
-                                             <div className="flex justify-between">
-                                                 <span className="text-slate-500">Approved Timetables:</span>
-                                                 <span className="font-bold text-slate-800">{deanStats?.approvedCount || 0} / {deanStats?.totalDepartments || 0}</span>
-                                             </div>
-                                             <div className="flex justify-between">
-                                                 <span className="text-slate-500">Awaiting Decision:</span>
-                                                 <span className="font-bold text-amber-600">{deanStats?.pendingCount || 0} Departments</span>
-                                             </div>
-                                         </div>
-                                     </div>
-                                     <Link href="/admin/dean">
-                                         <button className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-lg text-xs uppercase tracking-wider transition-all">
-                                             Dean's Governance Boardroom
-                                         </button>
-                                     </Link>
-                                 </Card>
-                             )}
-                        </div>
-                    )}
-
-                    {/* Leave Requests Administration Dashboard */}
-                    <Card className="-200 p-4.5 space-y-4 border-none shadow-xl rounded-[2rem] bg-white group overflow-hidden hover:shadow-2xl transition-all duration-300">
-                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                            <h3 className="font-bold text-slate-700 flex items-center gap-2 text-sm uppercase tracking-wider">
-                                <Clock className="w-5 h-5 text-emerald-600" />
-                                My Leave Requests
-                            </h3>
-                            <button
-                                onClick={() => setShowLeaveForm(true)}
-                                className="bg-emerald-650 hover:bg-emerald-700 text-white font-bold py-1.5 px-4 rounded-lg text-xs flex items-center gap-1 transition-all shadow-sm"
+            {/* Clickable Top KPI Cards */}
+            <BranchActivityBanner />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {kpiCards.map((card) => {
+                    const Icon = card.icon;
+                    const isPrimary = card.isPrimary;
+                    return (
+                        <Link key={card.title} href={card.href} className="group block">
+                            <Card
+                                className={`h-full rounded-2xl border shadow-sm transition-all duration-200 group-hover:shadow-lg group-hover:-translate-y-1 ${card.cardClass}`}
                             >
-                                <Plus className="w-3.5 h-3.5" /> Request Leave
-                            </button>
-                        </div>
-
-                        <div className="overflow-x-auto border border-slate-100 rounded-xl">
-                            <table className="w-full border-collapse text-xs text-left bg-white">
-                                <thead>
-                                    <tr className="bg-slate-50 border-b border-slate-150 text-[10px] uppercase font-bold text-slate-500 tracking-wider">
-                                        <th className="p-3.5">Status</th>
-                                        <th className="p-3.5">Leave Type</th>
-                                        <th className="p-3.5">Period Details</th>
-                                        <th className="p-3.5 text-center">Days</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {requests.map((req) => {
-                                        const start = new Date(req.startDate);
-                                        const end = new Date(req.endDate);
-                                        const days = Math.ceil(Math.abs(end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
-                                        return (
-                                            <tr key={req.id} className="border-b border-slate-100 hover:bg-slate-50/50 transition-colors">
-                                                <td className="p-3.5">
-                                                    <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-[10px]">
-                                                        {req.status === 'pending' && <Clock className="w-3.5 h-3.5 text-amber-500" />}
-                                                        {req.status === 'approved' && <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />}
-                                                        {req.status === 'rejected' && <XCircle className="w-3.5 h-3.5 text-rose-500" />}
-                                                        <span className={cn(
-                                                            req.status === 'pending' ? "text-amber-600" :
-                                                            req.status === 'approved' ? "text-emerald-600" : "text-rose-600"
-                                                        )}>
-                                                            {req.status}
-                                                        </span>
-                                                    </div>
-                                                </td>
-                                                <td className="p-3.5 capitalize font-bold text-slate-700">{req.type}</td>
-                                                <td className="p-3.5 text-slate-500 font-mono text-xs">
-                                                    {start.toLocaleDateString('en-GB')} - {end.toLocaleDateString('en-GB')}
-                                                </td>
-                                                <td className="p-3.5 text-center font-black text-slate-800">{days}</td>
-                                            </tr>
-                                        );
-                                    })}
-                                    {requests.length === 0 && (
-                                        <tr>
-                                            <td colSpan={4} className="p-6 text-center text-slate-400 italic">No leave applications registered.</td>
-                                        </tr>
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </Card>
-                </div>
-
-                {/* Column 3: Navigation Console & Progress (Highly compact actions grid, closes open spaces) */}
-                <div className="space-y-5">
-                    
-                    {/* Academic Console Links: re-arranged in 2-column small bento tiles */}
-                    <Card className="-200 p-4.5 space-y-4 border-none shadow-xl rounded-[2rem] bg-white group overflow-hidden hover:shadow-2xl transition-all duration-300">
-                        <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest border-b border-slate-100 pb-2">
-                            Academic Console
-                        </h4>
-                        
-                        <div className="grid grid-cols-2 gap-3">
-                            {[
-                                { label: "Timetable", icon: Calendar, color: "text-emerald-600", bg: "bg-emerald-50/50 hover:bg-emerald-50 border-emerald-100/40 hover:border-emerald-250", link: "/admin/academics/timetable" },
-                                { label: "Result Grading", icon: ClipboardCheck, color: "text-emerald-600", bg: "bg-emerald-50/50 hover:bg-emerald-50 border-emerald-100/40 hover:border-emerald-200", link: "/staff/results" },
-                                { label: "Assignments", icon: FileText, color: "text-blue-600", bg: "bg-blue-50/50 hover:bg-blue-50 border-blue-100/40 hover:border-blue-200", link: "/staff/assignments" },
-                                { label: "CBT Quizzes", icon: BrainCircuit, color: "text-purple-600", bg: "bg-purple-50/50 hover:bg-purple-50 border-purple-100/40 hover:border-purple-200", link: "/staff/quizzes" },
-                                { label: "Lesson Notes", icon: NotebookPen, color: "text-amber-600", bg: "bg-amber-50/50 hover:bg-amber-50 border-amber-100/40 hover:border-amber-200", link: "/staff/notes" },
-                                { 
-                                    label: "Note Approvals", 
-                                    icon: CheckCircle, 
-                                    color: "text-cyan-600", 
-                                    bg: "bg-cyan-50/50 hover:bg-cyan-50 border-cyan-100/40 hover:border-cyan-200", 
-                                    link: "/staff/notes/approvals", 
-                                    show: isHOD || isDean || (session?.user as any)?.role === 'admin' 
-                                },
-                            ].filter(m => m.show !== false).map((mod) => (
-                                <Link href={mod.link} key={mod.label}>
-                                    <div className={cn("border rounded-xl p-3.5 flex flex-col items-center justify-center text-center transition-all cursor-pointer shadow-sm active:scale-95 group", mod.bg)}>
-                                        <mod.icon className={cn("w-5.5 h-5.5 mb-2 transition-transform group-hover:scale-110", mod.color)} />
-                                        <span className="text-xs font-bold text-slate-800 tracking-tight uppercase leading-none">{mod.label}</span>
+                                <CardContent className="p-5 flex flex-col justify-between h-full gap-4">
+                                    <div className="flex items-center justify-between">
+                                        <div
+                                            className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-transform duration-200 group-hover:scale-110 ${card.iconClass}`}
+                                        >
+                                            <Icon className="w-6 h-6" />
+                                        </div>
+                                        <ArrowUpRight
+                                            className={`w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 ${
+                                                isPrimary ? "text-sky-200" : "text-slate-400 group-hover:text-blue-700"
+                                            }`}
+                                        />
                                     </div>
+                                    <div>
+                                        <div className={`text-xs font-bold uppercase tracking-wider ${isPrimary ? "text-sky-200" : "text-slate-500"}`}>
+                                            {card.title}
+                                        </div>
+                                        <div className="text-2xl font-extrabold mt-0.5">{card.value}</div>
+                                        <p className={`text-xs mt-1 ${isPrimary ? "text-blue-100" : "text-slate-500"}`}>
+                                            {card.subtitle}
+                                        </p>
+                                    </div>
+                                </CardContent>
+                            </Card>
+                        </Link>
+                    );
+                })}
+            </div>
+
+            {/* My Assigned Classes & Subjects (Every card clicks straight into Digital C.A. Sheet) */}
+            <Card className="rounded-2xl border-slate-200 shadow-sm">
+                <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <CardTitle className="text-lg font-extrabold text-slate-900 flex items-center gap-2.5">
+                            <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white flex items-center justify-center shadow-sm shadow-blue-600/30">
+                                <BookOpen className="w-4 h-4" />
+                            </span>
+                            My Assigned Classes &amp; Subjects
+                        </CardTitle>
+                        <CardDescription className="text-xs text-slate-500 mt-1">
+                            Click any assigned class below to jump directly to the Digital C.A. Sheet or Result Entry.
+                        </CardDescription>
+                    </div>
+                    <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100 self-start sm:self-center">
+                        {subjectAssignments.length} Assigned Class-Subject{subjectAssignments.length === 1 ? "" : "s"}
+                    </Badge>
+                </CardHeader>
+                <CardContent>
+                    {subjectAssignments.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
+                            No subject-class assignments found yet for your account. Contact the school admin or open{" "}
+                            <Link href="/staff/ca-sheet" className="text-blue-700 font-semibold hover:underline">
+                                Digital C.A. Sheet
+                            </Link>{" "}
+                            to browse classes.
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                            {subjectAssignments.map((item) => {
+                                const isScience = item.groupName.toLowerCase().includes("science");
+                                const isHumanity = item.groupName.toLowerCase().includes("humanity");
+                                const isBusiness = item.groupName.toLowerCase().includes("business");
+                                const badgeGrad = isScience
+                                    ? "from-blue-600 to-indigo-700 shadow-blue-500/25"
+                                    : isHumanity
+                                    ? "from-sky-500 to-blue-600 shadow-sky-500/25"
+                                    : isBusiness
+                                    ? "from-teal-500 to-emerald-600 shadow-teal-500/25"
+                                    : "from-indigo-600 to-blue-700 shadow-indigo-500/25";
+                                return (
+                                    <Link
+                                        key={`${item.groupId}:${item.courseId}`}
+                                        href={`/staff/ca-sheet`}
+                                        className="group rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 hover:from-white hover:to-blue-50/70 hover:border-blue-300 hover:shadow-md p-4 transition-all flex items-center justify-between gap-3"
+                                    >
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <div
+                                                className={`w-11 h-11 rounded-xl bg-gradient-to-br ${badgeGrad} text-white flex items-center justify-center shrink-0 shadow-md transition-transform duration-200 group-hover:scale-105`}
+                                            >
+                                                <GraduationCap className="w-5 h-5" />
+                                            </div>
+                                            <div className="min-w-0">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 text-[11px] font-bold">
+                                                        {item.groupName}
+                                                    </span>
+                                                    <span className="text-[11px] font-semibold text-slate-500">
+                                                        {item.studentCount} students
+                                                    </span>
+                                                </div>
+                                                <div className="font-bold text-slate-900 text-sm mt-1 truncate group-hover:text-blue-800">
+                                                    {item.courseName}
+                                                </div>
+                                                <div className="text-[11px] text-slate-400 font-mono">
+                                                    {item.courseCode}
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-blue-700 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                                    </Link>
+                                );
+                            })}
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
+
+            {/* Class Teacher Arms (if assigned) */}
+            {classTeacherArms.length > 0 && (
+                <Card className="rounded-2xl border-amber-200 bg-amber-50/40 shadow-sm">
+                    <CardHeader className="pb-3">
+                        <CardTitle className="text-base font-extrabold text-amber-950 flex items-center gap-2">
+                            <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center shadow-sm shadow-amber-500/30">
+                                <ClipboardCheck className="w-4 h-4" />
+                            </span>
+                            My Class Teacher (Form Teacher) Assignments
+                        </CardTitle>
+                        <CardDescription className="text-xs text-amber-900/80">
+                            Manage Attendance, Neatness, Attitude, Excursion, Field Trip &amp; End-of-Term Remarks for your class arm.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                            {classTeacherArms.map((arm) => (
+                                <Link
+                                    key={arm.groupId}
+                                    href="/staff/ca-sheet"
+                                    className="group rounded-xl border border-amber-200 bg-white hover:border-amber-400 hover:shadow-md p-4 flex items-center justify-between transition-all"
+                                >
+                                    <div>
+                                        <div className="font-extrabold text-slate-900 text-sm">{arm.groupName}</div>
+                                        <div className="text-xs text-slate-500 mt-0.5">{arm.studentCount} students · Affective &amp; Attendance</div>
+                                    </div>
+                                    <ArrowUpRight className="w-4 h-4 text-amber-600 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                                 </Link>
                             ))}
                         </div>
-                    </Card>
-
-                    {/* K-12 Work Completion Stats (Closes spaces on right side) */}
-                    {k12Data && (k12Data.classes?.length > 0 || k12Data.subjects?.length > 0) && (
-                        <Card className="-200 p-4.5 space-y-4 border-none shadow-xl rounded-[2rem] bg-white group overflow-hidden hover:shadow-2xl transition-all duration-300">
-                            <div>
-                                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
-                                    <CheckCircle className="w-4 h-4 text-emerald-650" />
-                                    Completion Stats
-                                </h4>
-                                <p className="text-xs text-slate-500 mt-1">
-                                    Active: {k12Data.sessionName} / Term {k12Data.term}
-                                </p>
-                            </div>
-                            
-                            <div className="border-t border-slate-100 pt-3 max-h-[240px] overflow-y-auto pr-1">
-                                <TeacherProgressStats 
-                                    items={[
-                                        ...k12Data.classes.map((c: any) => ({
-                                            id: c.id.toString(),
-                                            type: 'class' as const,
-                                            title: c.name,
-                                            subtitle: ` arm (Lvl ${c.level})`,
-                                            percentage: c.percentage,
-                                            total: c.stats.total,
-                                            link: `/staff/results/class/${c.id}?term=${k12Data.term}&sessionId=${k12Data.sessionId}`
-                                        })),
-                                        ...k12Data.subjects.map((s: any) => ({
-                                            id: s.courseId.toString(),
-                                            type: 'subject' as const,
-                                            title: s.subjectName,
-                                            subtitle: ` (${s.subjectCode})`,
-                                            percentage: s.percentage,
-                                            total: 0,
-                                            link: `/staff/results/subject/${s.courseId}/${s.groupId}?term=${k12Data.term}&sessionId=${k12Data.sessionId}`
-                                        }))
-                                    ]}
-                                />
-                            </div>
-                        </Card>
-                    )}
-                </div>
-            </div>
-
-            {/* Leave Request Dialog Overlay */}
-            {showLeaveForm && (
-                <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-                    <Card className="w-full max-w-lg -200 animate-in zoom-in-95 duration-200 border-none shadow-xl rounded-[2rem] bg-white group overflow-hidden hover:shadow-2xl transition-all duration-300">
-                        <CardHeader className="flex flex-row justify-between items-center border-b border-slate-100 pb-3">
-                            <CardTitle className="text-base font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
-                                <Plus className="w-4.5 h-4.5 text-emerald-600" />
-                                Submit Leave Request
-                            </CardTitle>
-                            <button onClick={() => setShowLeaveForm(false)} className="p-1.5 hover:bg-slate-100 rounded-full transition-all">
-                                <X className="w-4.5 h-4.5 text-slate-400 hover:text-slate-650" />
-                            </button>
-                        </CardHeader>
-                        <CardContent className="pt-5 text-sm text-slate-600 p-6">
-                            <form onSubmit={handleLeaveSubmit} className="space-y-4">
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div className="space-y-1">
-                                        <label className="text-xs font-bold text-slate-500 uppercase tracking-widest">Leave Category</label>
-                                        <select name="type" required className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 outline-none focus:border-emerald-500">
-                                            <option value="annual">Annual Leave</option>
-                                            <option value="sick">Sick Leave</option>
-                                            <option value="maternity">Maternity Leave</option>
-                                            <option value="study">Study Leave</option>
-                                            <option value="casual">Casual Leave</option>
-                                        </select>
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="text-xs font-bold text-slate-500 uppercase tracking-widest">Clearance Mode</label>
-                                        <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-400 italic">Self-service clearance ACTIVE</div>
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div className="space-y-1">
-                                        <label className="text-xs font-bold text-slate-500 uppercase tracking-widest">Start Date</label>
-                                        <input name="startDate" type="date" required className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 outline-none focus:border-emerald-500" />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="text-xs font-bold text-slate-500 uppercase tracking-widest">End Date</label>
-                                        <input name="endDate" type="date" required className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 outline-none focus:border-emerald-500" />
-                                    </div>
-                                </div>
-
-                                <div className="space-y-1">
-                                    <label className="text-xs font-bold text-slate-500 uppercase tracking-widest">Leave Appraisal Reason</label>
-                                    <textarea name="reason" required rows={3} placeholder="Explain the rationale for your leave application..." className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 outline-none focus:border-emerald-500 leading-relaxed" />
-                                </div>
-
-                                <button
-                                    type="submit"
-                                    disabled={isSubmitting}
-                                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-lg text-sm uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-lg"
-                                >
-                                    {isSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Submit Leave Application"}
-                                </button>
-                            </form>
-                        </CardContent>
-                    </Card>
-                </div>
+                    </CardContent>
+                </Card>
             )}
 
-            {/* Start Class Dialog */}
-            <Dialog open={showStartClassDialog} onOpenChange={setShowStartClassDialog}>
-                <DialogContent className="bg-white border-slate-200 text-slate-800">
-                    <DialogHeader>
-                        <DialogTitle className="text-slate-800 text-base font-bold uppercase tracking-wider flex items-center gap-2">
-                            <Video className="w-5 h-5 text-red-500" />
-                            Start Live Classroom Session
-                        </DialogTitle>
-                        <DialogDescription className="text-slate-500 text-sm mt-1">
-                            {`Configure video streaming mode for ${selectedCourseForLive?.code}.`}
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    <div className="space-y-4 py-3 text-sm text-slate-600">
-                        <RadioGroup value={liveMode} onValueChange={(v) => setLiveMode(v as any)}>
-                            <div
-                                onClick={() => setLiveMode('meeting')}
-                                className={cn(
-                                    "flex items-start space-x-3 p-3.5 rounded-lg border cursor-pointer transition-all",
-                                    liveMode === 'meeting' ? "border-red-500 bg-red-50 text-red-750" : "border-slate-200 hover:bg-slate-50"
-                                )}
-                            >
-                                <RadioGroupItem value="meeting" id="meeting" className="mt-1" />
-                                <div className="grid gap-1 pointer-events-none">
-                                    <Label htmlFor="meeting" className="font-bold cursor-pointer text-sm">Regular Meeting (Interactive)</Label>
-                                    <p className="text-xs text-slate-500 leading-relaxed">
-                                        Fully interactive. All students can share audio/video. Best for active tutor sessions.
-                                    </p>
-                                </div>
-                            </div>
-                            <div
-                                onClick={() => setLiveMode('webinar')}
-                                className={cn(
-                                    "flex items-start space-x-3 p-3.5 rounded-lg border cursor-pointer transition-all",
-                                    liveMode === 'webinar' ? "border-red-500 bg-red-50 text-red-755" : "border-slate-200 hover:bg-slate-50"
-                                )}
-                            >
-                                <RadioGroupItem value="webinar" id="webinar" className="mt-1" />
-                                <div className="grid gap-1 pointer-events-none">
-                                    <Label htmlFor="webinar" className="font-bold cursor-pointer text-sm">Webinar / Large Lecture (View-Only)</Label>
-                                    <p className="text-xs text-slate-500 leading-relaxed">
-                                        Presenter shares audio/video. Students are view-only, minimizing bandwidth and disruptions.
-                                    </p>
-                                </div>
-                            </div>
-                        </RadioGroup>
-                    </div>
-
-                    <div className="flex justify-end gap-3 text-sm">
-                        <Button variant="outline" className="border-slate-200 bg-white hover:bg-slate-50 text-slate-650" onClick={() => setShowStartClassDialog(false)}>
-                            Cancel
-                        </Button>
-                        <Button
-                            onClick={confirmStartClass}
-                            disabled={!selectedCourseForLive}
-                            className="bg-red-600 hover:bg-red-700 text-white font-bold"
-                        >
-                            {isStartingClass ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" /> : <Video className="w-3.5 h-3.5 mr-1.5" />}
-                            Go Live
-                        </Button>
-                    </div>
-                </DialogContent>
-            </Dialog>
+            {/* Quick Modules Grid — Every Card Clicks to Its Proper Module */}
+            <div className="space-y-3">
+                <h2 className="text-base font-extrabold text-slate-900">Portal Modules</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+                    {quickModules.map((mod) => {
+                        const Icon = mod.icon;
+                        return (
+                            <Link key={mod.title} href={mod.href} className="group block">
+                                <Card
+                                    className={`h-full rounded-2xl border-slate-200 hover:shadow-lg transition-all duration-200 group-hover:-translate-y-1 ${mod.cardTint}`}
+                                >
+                                    <CardContent className="p-4 flex flex-col justify-between h-full gap-3.5">
+                                        <div className="flex items-center justify-between">
+                                            <div
+                                                className={`w-11 h-11 rounded-2xl flex items-center justify-center transition-transform duration-200 group-hover:scale-110 ${mod.iconClass}`}
+                                            >
+                                                <Icon className="w-5 h-5" />
+                                            </div>
+                                            <span
+                                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${mod.badgeClass}`}
+                                            >
+                                                {mod.badge}
+                                            </span>
+                                        </div>
+                                        <div>
+                                            <div className="font-bold text-slate-900 text-sm group-hover:text-blue-700 flex items-center justify-between">
+                                                <span>{mod.title}</span>
+                                                <ArrowUpRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-blue-600 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                                            </div>
+                                            <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                                                {mod.description}
+                                            </p>
+                                        </div>
+                                    </CardContent>
+                                </Card>
+                            </Link>
+                        );
+                    })}
+                </div>
+            </div>
         </div>
     );
 }

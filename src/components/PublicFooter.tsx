@@ -20,27 +20,26 @@ export function PublicFooter() {
 
     return (
         <footer
-            className="text-white pt-20 pb-10"
-            style={{ backgroundColor: 'var(--brand-secondary, #0f172a)' }}
+            className="text-white pt-20 pb-10 bg-blue-950 border-t border-blue-900"
         >
             <div className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 mb-16">
                     {/* Brand Section — always shown */}
                     <div className="space-y-6">
-                        <div className="flex items-center gap-2">
-                            <div className="p-1 bg-white/10 rounded-xl">
-                                <img src="/fss_logo.png" alt="FSS Logo" className="w-8 h-8 object-contain" />
+                        <div className="flex items-center gap-2.5">
+                            <div className="w-9 h-9 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-base shadow-lg shadow-blue-600/30">
+                                M
                             </div>
-                            <span className="text-xl font-black tracking-tighter uppercase italic">
-                                FSS<span className="text-indigo-400">Portal</span>
+                            <span className="text-xl font-black tracking-tight uppercase">
+                                Minaret<span className="text-sky-300 ml-1">School</span>
                             </span>
                         </div>
-                        <p className="text-slate-400 leading-relaxed text-sm">
-                            Empowering the future through digital innovation in education. Our comprehensive management system streamlines operations for students and faculty alike.
+                        <p className="text-blue-200/75 leading-relaxed text-sm">
+                            Nurturing excellence across Nursery, Primary, and Secondary education with modern digital learning, curriculum grading, and parent engagement.
                         </p>
                         <div className="flex items-center gap-4">
                             {[Facebook, Twitter, Instagram, Linkedin].map((Icon, i) => (
-                                <Link key={i} href="#" className="p-2 bg-white/5 rounded-lg hover:bg-indigo-600 transition-colors">
+                                <Link key={i} href="#" className="p-2 bg-blue-900/70 rounded-lg hover:bg-blue-600 transition-colors">
                                     <Icon className="w-4 h-4" />
                                 </Link>
                             ))}
@@ -97,15 +96,12 @@ export function PublicFooter() {
                                 <h3 className="text-lg font-bold mb-6 uppercase tracking-widest text-[11px] text-indigo-400">Contact Us</h3>
                                 <ul className="space-y-6 text-sm">
                                     <li className="flex gap-4">
-                                        <div className="p-2 bg-white/5 rounded-lg h-fit text-indigo-400 mt-1">
+                                        <div className="p-2 bg-blue-500/15 rounded-lg h-fit text-sky-300 mt-1">
                                             <MapPin className="w-4 h-4" />
                                         </div>
                                         <div className="flex flex-col">
-                                            <span className="font-semibold text-slate-300">Contact us:</span>
-                                            <span className="text-slate-400">Federal School of Statistics, Along Ajibode Shasha road, Behind NISER, Shasha-Ojoo, Ibadan.</span>
-                                            
-                                            <span className="font-semibold text-slate-300 mt-2">Postal address:</span>
-                                            <span className="text-slate-400">P. O. 20753 University of Ibadan Post office</span>
+                                            <span className="font-semibold text-blue-100">School Campus:</span>
+                                            <span className="text-blue-200/75">Minaret School — Nursery, Primary &amp; Secondary</span>
                                         </div>
                                     </li>
                                     <li className="flex gap-4">
@@ -122,8 +118,7 @@ export function PublicFooter() {
                                             <Mail className="w-4 h-4" />
                                         </div>
                                         <div className="flex flex-col">
-                                            <span className="text-slate-400">info@fssibadan.edu.ng</span>
-                                            <span className="text-slate-400">fssibadan@gmail.com</span>
+                                            <span className="text-blue-200/80">info@minaretschool.edu.ng</span>
                                         </div>
                                     </li>
                                 </ul>
@@ -133,23 +128,23 @@ export function PublicFooter() {
                 </div>
 
                 {/* Bottom bar */}
-                <div className="border-t border-white/5 pt-10 flex flex-col md:flex-row justify-between items-center gap-6">
-                    <p className="text-slate-500 text-xs">
-                        &copy; {new Date().getFullYear()} FSSPortal Management System. All rights reserved.
+                <div className="border-t border-blue-900 pt-10 flex flex-col md:flex-row justify-between items-center gap-6">
+                    <p className="text-blue-300/70 text-xs">
+                        &copy; {new Date().getFullYear()} Minaret School Portal. All rights reserved.
                     </p>
-                    <div className="flex gap-8 text-xs text-slate-500 font-bold uppercase tracking-widest">
+                    <div className="flex gap-8 text-xs text-blue-300/70 font-bold uppercase tracking-widest">
                         {/* Flat footer links with no children */}
                         {footerMenus.filter(m => !m.children?.length).map(item => (
-                            <Link key={item.id} href={item.href} className="hover:text-indigo-400 transition-colors">
+                            <Link key={item.id} href={item.href} className="hover:text-sky-300 transition-colors">
                                 {item.label}
                             </Link>
                         ))}
                         {/* Fallback legal links if none set */}
                         {footerMenus.filter(m => !m.children?.length).length === 0 && (
                             <>
-                                <Link href="#" className="hover:text-indigo-400">Privacy Policy</Link>
-                                <Link href="#" className="hover:text-indigo-400">Terms of Service</Link>
-                                <Link href="#" className="hover:text-indigo-400">Cookie Policy</Link>
+                                <Link href="#" className="hover:text-sky-300">Privacy Policy</Link>
+                                <Link href="#" className="hover:text-sky-300">Terms of Service</Link>
+                                <Link href="#" className="hover:text-sky-300">Cookie Policy</Link>
                             </>
                         )}
                     </div>

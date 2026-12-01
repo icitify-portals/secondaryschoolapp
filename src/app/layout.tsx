@@ -10,34 +10,34 @@ const geistMono = { variable: "--font-geist-mono" };
 
 export const metadata: Metadata = {
   title: {
-    default: "FSS Portal | Advanced Learning & Scholarly Journal System",
-    template: "%s | FSS Portal"
+    default: "Minaret School | Nursery, Primary & Secondary School Portal",
+    template: "%s | Minaret School"
   },
-  description: "Comprehensive scholarly publishing and intelligent learning resource platform.",
-  keywords: ["e-learning", "academic journal", "library management", "WAEC prep", "JAMB prep", "structured learning"],
+  description: "Official academic management and learning portal for Minaret School.",
+  keywords: ["Minaret School", "school portal", "nursery", "primary", "secondary", "report cards", "e-learning"],
   manifest: "/manifest.json",
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://fssportal.com"),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"),
   alternates: {
     canonical: "/",
   },
   openGraph: {
     type: "website",
     locale: "en_US",
-    url: "https://fssportal.com",
-    siteName: "FSS Portal",
+    url: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+    siteName: "Minaret School",
     images: [
       {
         url: "/og-image.png",
         width: 1200,
         height: 630,
-        alt: "FSS Portal Intelligence Platform",
+        alt: "Minaret School Portal",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    site: "@fssportal",
-    creator: "@fssportal",
+    site: "@minaretschool",
+    creator: "@minaretschool",
   },
   robots: {
     index: true,
@@ -54,12 +54,13 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: light)", color: "#1d4ed8" },
     { media: "(prefers-color-scheme: dark)", color: "#0f172a" },
   ],
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
+  viewportFit: "cover",
 };
 
 import { GoogleAnalytics } from "@next/third-parties/google";

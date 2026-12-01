@@ -57,7 +57,7 @@ export class BackupService {
         const dbPort = process.env.DB_PORT || "3306";
         const dbUser = process.env.DB_USER || process.env.DB_USERNAME || "root";
         const dbPass = process.env.DB_PASS || process.env.DB_PASSWORD || "";
-        const dbName = process.env.DB_NAME || process.env.DATABASE_URL?.split("/").pop() || "school_portal";
+        const dbName = process.env.DB_NAME || process.env.DATABASE_URL?.split("/").pop() || "secondaryportal";
 
         const dumpFile = path.join(tmpDir, `db-${ts}.sql`);
 
@@ -148,7 +148,7 @@ export class BackupService {
         const dbPort = process.env.DB_PORT || "3306";
         const dbUser = process.env.DB_USER || process.env.DB_USERNAME || "root";
         const dbPass = process.env.DB_PASS || process.env.DB_PASSWORD || "";
-        const dbName = process.env.DB_NAME || "school_portal";
+        const dbName = process.env.DB_NAME || process.env.DATABASE_URL?.split("/").pop() || "secondaryportal";
         const dumpFile = path.join(tmpDir, `db-${ts}.sql`);
 
         try {
@@ -383,7 +383,7 @@ export class BackupService {
         const dbPort = process.env.DB_PORT || "3306";
         const dbUser = process.env.DB_USER || process.env.DB_USERNAME || "root";
         const dbPass = process.env.DB_PASS || process.env.DB_PASSWORD || "";
-        const dbName = process.env.DB_NAME || "school_portal";
+        const dbName = process.env.DB_NAME || process.env.DATABASE_URL?.split("/").pop() || "secondaryportal";
         const passEnv = dbPass ? `MYSQL_PWD=${dbPass} ` : "";
 
         if (verbose) console.log(`[backup] Restoring database from ${sqlFile}`);

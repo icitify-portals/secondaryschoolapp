@@ -145,7 +145,7 @@ export default function RegisterPage() {
                         />
                     </div>
                     <CardTitle className="text-2xl font-bold text-slate-900">Create Profile</CardTitle>
-                    <CardDescription>Start your admission journey with the FSS Portal</CardDescription>
+                    <CardDescription>Start your admission journey with the Minaret Portal</CardDescription>
                 </CardHeader>
                 <CardContent className="p-6">
                     <form onSubmit={handleSubmit} className="space-y-4" suppressHydrationWarning>

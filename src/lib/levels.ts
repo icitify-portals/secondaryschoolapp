@@ -106,15 +106,127 @@ export function resolveLevel(
     return null;
 }
 
-/** Display label, e.g. "ND 2". Falls back to the raw value rather than lying. */
+export type SchoolSection =
+    | 'nursery'
+    | 'nursery_primary'
+    | 'primary'
+    | 'junior_secondary'
+    | 'senior_secondary'
+    | 'secondary'
+    | 'combined_k12'
+    | 'tertiary';
+
+export interface K12LevelDefinition {
+    level: number;
+    label: string;
+    shortLabel: string;
+    section: 'nursery' | 'primary' | 'junior_secondary' | 'senior_secondary';
+}
+
+export const K12_LEVELS: K12LevelDefinition[] = [
+    { level: -3, label: 'Creche / Playgroup', shortLabel: 'Creche', section: 'nursery' },
+    { level: -2, label: 'Nursery 1', shortLabel: 'NUR 1', section: 'nursery' },
+    { level: -1, label: 'Nursery 2', shortLabel: 'NUR 2', section: 'nursery' },
+    { level: 0, label: 'KG / Reception', shortLabel: 'KG', section: 'nursery' },
+    { level: 1, label: 'Primary 1', shortLabel: 'PRY 1', section: 'primary' },
+    { level: 2, label: 'Primary 2', shortLabel: 'PRY 2', section: 'primary' },
+    { level: 3, label: 'Primary 3', shortLabel: 'PRY 3', section: 'primary' },
+    { level: 4, label: 'Primary 4', shortLabel: 'PRY 4', section: 'primary' },
+    { level: 5, label: 'Primary 5', shortLabel: 'PRY 5', section: 'primary' },
+    { level: 6, label: 'Primary 6', shortLabel: 'PRY 6', section: 'primary' },
+    { level: 7, label: 'JSS 1', shortLabel: 'JSS 1', section: 'junior_secondary' },
+    { level: 8, label: 'JSS 2', shortLabel: 'JSS 2', section: 'junior_secondary' },
+    { level: 9, label: 'JSS 3', shortLabel: 'JSS 3', section: 'junior_secondary' },
+    { level: 10, label: 'SSS 1', shortLabel: 'SSS 1', section: 'senior_secondary' },
+    { level: 11, label: 'SSS 2', shortLabel: 'SSS 2', section: 'senior_secondary' },
+    { level: 12, label: 'SSS 3', shortLabel: 'SSS 3', section: 'senior_secondary' },
+];
+
+const K12_LEVEL_MAP = new Map<number, K12LevelDefinition>(
+    K12_LEVELS.map((def) => [def.level, def])
+);
+
+const K12_PROGRAMME_HINTS = new Set([
+    'k12',
+    'nursery',
+    'creche',
+    'preschool',
+    'pre-school',
+    'primary',
+    'basic',
+    'secondary',
+    'junior_secondary',
+    'senior_secondary',
+    'jss',
+    'sss',
+    'combined_k12',
+]);
+
+export function isK12ProgrammeType(programmeType?: string | null): boolean {
+    if (!programmeType) return false;
+    const norm = programmeType.toLowerCase().trim().replace(/\s+/g, '_');
+    return K12_PROGRAMME_HINTS.has(norm);
+}
+
+/**
+ * Returns the canonical K-12 level definition for a numeric grade level (-3 to 12).
+ */
+export function resolveK12Level(level: number | string | null | undefined): K12LevelDefinition | null {
+    if (level === null || level === undefined || level === '') return null;
+    const raw = typeof level === 'string' ? parseInt(level, 10) : level;
+    if (!Number.isFinite(raw)) return null;
+    return K12_LEVEL_MAP.get(raw) ?? null;
+}
+
+/**
+ * Returns the available levels for a branch based on its school section.
+ */
+export function getLevelsForBranch(section: SchoolSection): { level: number; label: string; shortLabel: string }[] {
+    switch (section) {
+        case 'nursery':
+            return K12_LEVELS.filter((l) => l.section === 'nursery');
+        case 'nursery_primary':
+            return K12_LEVELS.filter((l) => l.section === 'nursery' || l.section === 'primary');
+        case 'primary':
+            return K12_LEVELS.filter((l) => l.section === 'primary');
+        case 'junior_secondary':
+            return K12_LEVELS.filter((l) => l.section === 'junior_secondary');
+        case 'senior_secondary':
+            return K12_LEVELS.filter((l) => l.section === 'senior_secondary');
+        case 'secondary':
+            return K12_LEVELS.filter((l) => l.section === 'junior_secondary' || l.section === 'senior_secondary');
+        case 'combined_k12':
+            return K12_LEVELS;
+        case 'tertiary':
+        default:
+            return [
+                { level: 100, label: 'ND 1', shortLabel: 'ND 1' },
+                { level: 200, label: 'ND 2', shortLabel: 'ND 2' },
+                { level: 300, label: 'HND 1', shortLabel: 'HND 1' },
+                { level: 400, label: 'HND 2', shortLabel: 'HND 2' },
+            ];
+    }
+}
+
+/** Display label, e.g. "JSS 1", "Primary 3", "Nursery 2", or "ND 2". Falls back to the raw value rather than lying. */
 export function levelLabel(
     level: number | string | null | undefined,
     programmeType?: string | null,
     matricNumber?: string | null
 ): string {
+    if (level === null || level === undefined || level === '') return 'N/A';
+
+    const raw = typeof level === 'string' ? parseInt(level, 10) : level;
+    if (Number.isFinite(raw)) {
+        // Explicit K-12 context OR unambiguous K-12 level numbers (-3..0, 5..12)
+        if (isK12ProgrammeType(programmeType) || (raw >= -3 && raw <= 0) || (raw >= 5 && raw <= 12)) {
+            const k12 = K12_LEVEL_MAP.get(raw);
+            if (k12) return k12.label;
+        }
+    }
+
     const resolved = resolveLevel(level, programmeType, matricNumber);
     if (resolved) return resolved.label;
-    if (level === null || level === undefined || level === '') return 'N/A';
     return String(level);
 }
 

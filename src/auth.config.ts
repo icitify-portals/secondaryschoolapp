@@ -131,7 +131,7 @@ export const authConfig = {
 
             // Check role permissions for admin pages
             const userRole = (auth?.user as any)?.role?.toLowerCase();
-            const allowedAdminPaths = ["/admin/academics", "/admin/students", "/admin/hr", "/admin/exams-records"]; // Paths staff can access
+            const allowedAdminPaths = ["/admin/academics", "/admin/students", "/admin/hr", "/admin/exams-records", "/admin/k12/reports", "/admin/k12/broadsheet", "/admin/e-attendance"]; // Paths staff can access
             
             const userPermissions = (auth?.user as any)?.permissions || [];
             const userRoles = (auth?.user as any)?.roles || [];
@@ -192,9 +192,11 @@ export const authConfig = {
                         userPermissions.includes("admin.students.manage");
                     if (
                         nextUrl.pathname.startsWith("/admin/bursary") || 
+                        nextUrl.pathname.startsWith("/admin/k12/bursary") ||
                         nextUrl.pathname.startsWith("/admin/accounting") ||
                         nextUrl.pathname.startsWith("/admin/profile") ||
                         nextUrl.pathname.startsWith("/profile") ||
+                        nextUrl.pathname.startsWith("/account") ||
                         nextUrl.pathname.startsWith("/change-password") ||
                         (canBursarAccessStudents && (
                             nextUrl.pathname.startsWith("/admin/students") ||

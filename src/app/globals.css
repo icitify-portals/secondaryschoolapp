@@ -3,25 +3,25 @@
 @tailwind utilities;
 
 :root {
-  --background: 149 15% 99%; /* Crisp Off-White */
-  --foreground: 149 40% 10%; /* Deep dark green-slate */
+  --background: 210 40% 99%;
+  --foreground: 222 47% 11%;
   --card: 0 0% 100%;
-  --card-foreground: 149 40% 10%;
+  --card-foreground: 222 47% 11%;
   --popover: 0 0% 100%;
-  --popover-foreground: 149 40% 10%;
-  --primary: 149 75% 14%; /* Deep Forest Green (FSS Brand Green) */
+  --popover-foreground: 222 47% 11%;
+  --primary: 221 83% 48%; /* Minaret Royal Blue */
   --primary-foreground: 210 40% 98%;
-  --secondary: 142.1 76.2% 96%; /* Soft Light Emerald bg */
-  --secondary-foreground: 142.1 76.2% 20%; /* Deep Emerald text */
-  --muted: 149 10% 95%;
-  --muted-foreground: 149 15% 45%;
-  --accent: 142.1 76.2% 36.3%; /* Vibrant Emerald Accent */
+  --secondary: 214 95% 95%;
+  --secondary-foreground: 224 76% 30%;
+  --muted: 210 40% 96%;
+  --muted-foreground: 215 16% 45%;
+  --accent: 199 89% 48%; /* Minaret Sky Blue */
   --accent-foreground: 210 40% 98%;
   --destructive: 0 84.2% 60.2%;
   --destructive-foreground: 210 40% 98%;
-  --border: 149 20% 90%;
-  --input: 149 20% 90%;
-  --ring: 142.1 76.2% 36.3%;
+  --border: 214 32% 91%;
+  --input: 214 32% 91%;
+  --ring: 221 83% 53%;
   --radius: 1rem;
 }
 
@@ -49,13 +49,51 @@
 
 html {
   scroll-behavior: smooth;
+  max-width: 100vw;
+  overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: 'Outfit', 'Inter', system-ui, -apple-system, sans-serif;
+  max-width: 100vw;
   overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Smooth touch scrolling for wide tables and horizontal lists on mobile */
+.overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Light select readability */
+select.bg-white option,
+select.bg-slate-50 option {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+/* Safe area padding for iOS/Android gesture bars */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Mobile-first touch comfort & prevent iOS auto-zoom on form inputs */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not(.ca-compact-input),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  .mobile-table-wrap {
+    margin-left: -0.5rem;
+    margin-right: -0.5rem;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
 }
 
 /* Ensure native <select> dropdown list items stay readable on dark panels.

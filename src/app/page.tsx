@@ -1,69 +1,61 @@
 import { auth } from "@/auth";
 import { getSettingByKey } from "@/actions/settings";
 import Link from "next/link";
-import { ArrowRight, BookOpen, UserPlus, Users, GraduationCap, ShieldCheck, CreditCard, ChevronRight, HelpCircle } from "lucide-react";
-import { AdmissionsAnnouncement } from "@/components/AdmissionsAnnouncement";
+import { ArrowRight, BookOpen, GraduationCap, ShieldCheck, Users, Award, ClipboardCheck } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
     const session = await auth();
-    const rawLogo = await getSettingByKey('portal_logo');
-    const rawName = await getSettingByKey('portal_name');
-    
-    const logoUrl = rawLogo?.trim() && rawLogo !== 'null' ? rawLogo : "/logo.png";
-    const instName = rawName || "Smart Portal";
+    const rawName = await getSettingByKey("portal_name");
+    const instName = rawName && !rawName.toLowerCase().includes("fss") && !rawName.toLowerCase().includes("statistics")
+        ? rawName
+        : "Minaret School";
 
     return (
-        <div className="min-h-screen bg-slate-50 selection:bg-indigo-500/30">
-
-            {/* Hero Section */}
-            <section className="relative pt-24 pb-20 overflow-hidden bg-slate-950 flex flex-col items-center min-h-[70vh]">
+        <div className="min-h-screen bg-blue-50/40 selection:bg-blue-500/30">
+            {/* Hero Section — Deep Royal Blue & Sky Blue Gradient */}
+            <section className="relative pt-32 pb-24 overflow-hidden bg-gradient-to-br from-blue-950 via-blue-900 to-blue-800 flex flex-col items-center min-h-[72vh] justify-center">
                 <div className="absolute inset-0 z-0">
-                    <div className="absolute inset-0 bg-[linear-gradient(to_right,#4f4f4f2e_1px,transparent_1px),linear-gradient(to_bottom,#4f4f4f2e_1px,transparent_1px)] bg-[size:14px_24px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]"></div>
-                    <div className="absolute top-0 right-1/4 w-96 h-96 bg-indigo-500/20 rounded-full blur-[100px]" />
-                    <div className="absolute bottom-0 left-1/4 w-96 h-96 bg-emerald-500/20 rounded-full blur-[100px]" />
+                    <div className="absolute inset-0 bg-[linear-gradient(to_right,#60a5fa1a_1px,transparent_1px),linear-gradient(to_bottom,#60a5fa1a_1px,transparent_1px)] bg-[size:18px_28px] [mask-image:radial-gradient(ellipse_65%_55%_at_50%_0%,#000_70%,transparent_100%)]" />
+                    <div className="absolute top-0 right-1/4 w-96 h-96 bg-blue-500/25 rounded-full blur-[110px]" />
+                    <div className="absolute bottom-0 left-1/4 w-96 h-96 bg-sky-400/20 rounded-full blur-[110px]" />
                 </div>
-                
+
                 <div className="max-w-7xl mx-auto px-4 relative z-10 w-full">
                     <div className="max-w-3xl">
-                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 font-medium text-sm mb-8">
+                        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-blue-500/15 border border-blue-400/30 text-sky-200 font-semibold text-xs uppercase tracking-widest mb-8">
                             <span className="relative flex h-2 w-2">
-                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
-                                <span className="relative inline-flex rounded-full h-2 w-2 bg-indigo-500"></span>
+                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-300 opacity-75" />
+                                <span className="relative inline-flex rounded-full h-2 w-2 bg-sky-400" />
                             </span>
-                            Portal Usage Guide
+                            Nursery • Primary • Secondary Portal
                         </div>
-                        <h1 className="text-5xl md:text-7xl font-black text-white uppercase italic tracking-tighter leading-[0.9] mb-6">
+
+                        <h1 className="text-5xl md:text-7xl font-black text-white uppercase tracking-tight leading-[0.95] mb-6">
                             Welcome to <br />
-                            <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-emerald-400">FSS Portal</span>
+                            <span className="text-transparent bg-clip-text bg-gradient-to-r from-sky-300 via-blue-200 to-white">
+                                {instName}
+                            </span>
                         </h1>
-                        <p className="text-xl text-slate-400 font-medium leading-relaxed mb-10 max-w-2xl">
-                            A completely streamlined digital experience for admissions, registration, payments, and academic management. Follow our comprehensive guides below to navigate your journey.
+
+                        <p className="text-lg md:text-xl text-blue-100/85 font-medium leading-relaxed mb-10 max-w-2xl">
+                            The official digital school portal for {instName} — uniting Nursery, Primary, and Secondary branches with seamless attendance, curriculum grading, assignments, and terminal report cards.
                         </p>
-                        
+
                         <div className="flex flex-wrap gap-4">
-                            <a href="https://fssibadan.edu.ng" target="_blank" rel="noopener noreferrer" className="inline-flex h-14 items-center justify-center rounded-2xl bg-white/10 border border-white/20 px-8 text-sm font-bold uppercase tracking-wider text-white hover:bg-white/20 transition-colors">
-                                Main Website <ArrowRight className="ml-2 w-4 h-4" />
-                            </a>
-                            <Link href="/student-lookup" className="inline-flex h-14 items-center justify-center rounded-2xl bg-indigo-600 px-8 text-sm font-bold uppercase tracking-wider text-white hover:bg-indigo-700 transition-colors shadow-xl shadow-indigo-600/30">
-                                🔍 Find Account & Reset Password <ArrowRight className="ml-2 w-4 h-4" />
-                            </Link>
-                            <Link href="/register" className="inline-flex h-14 items-center justify-center rounded-2xl bg-emerald-600 px-8 text-sm font-bold uppercase tracking-wider text-white hover:bg-emerald-700 transition-colors shadow-xl shadow-emerald-500/25">
-                                2026/2027 Application Form <ArrowRight className="ml-2 w-4 h-4" />
-                            </Link>
-                            <Link href="/transcript-application" className="inline-flex h-14 items-center justify-center rounded-2xl bg-amber-600 px-8 text-sm font-bold uppercase tracking-wider text-white hover:bg-amber-700 transition-colors shadow-xl shadow-amber-500/25">
-                                Order Transcript <ArrowRight className="ml-2 w-4 h-4" />
-                            </Link>
-                            <Link href="/alumni/certificate" className="inline-flex h-14 items-center justify-center rounded-2xl bg-rose-600 px-8 text-sm font-bold uppercase tracking-wider text-white hover:bg-rose-700 transition-colors shadow-xl shadow-rose-500/25">
-                                Request Certificate <ArrowRight className="ml-2 w-4 h-4" />
-                            </Link>
                             {session ? (
-                                <Link href="/dashboard" className="inline-flex h-14 items-center justify-center rounded-2xl bg-indigo-600 px-8 text-sm font-bold uppercase tracking-wider text-white hover:bg-indigo-700 transition-colors shadow-xl shadow-indigo-500/25">
+                                <Link
+                                    href="/dashboard"
+                                    className="inline-flex h-14 items-center justify-center rounded-2xl bg-blue-500 hover:bg-blue-400 px-10 text-sm font-black uppercase tracking-wider text-white transition-all shadow-xl shadow-blue-950/40"
+                                >
                                     Enter Dashboard <ArrowRight className="ml-2 w-4 h-4" />
                                 </Link>
                             ) : (
-                                <Link href="/login" className="inline-flex h-14 items-center justify-center rounded-2xl bg-indigo-600 px-8 text-sm font-bold uppercase tracking-wider text-white hover:bg-indigo-700 transition-colors shadow-xl shadow-indigo-500/25">
+                                <Link
+                                    href="/login"
+                                    className="inline-flex h-14 items-center justify-center rounded-2xl bg-blue-500 hover:bg-blue-400 px-10 text-sm font-black uppercase tracking-wider text-white transition-all shadow-xl shadow-blue-950/40"
+                                >
                                     Login to Portal <ArrowRight className="ml-2 w-4 h-4" />
                                 </Link>
                             )}
@@ -71,122 +63,104 @@ export default async function HomePage() {
                     </div>
                 </div>
             </section>
-            
-            {/* Admissions Announcement Section */}
-            <section className="py-12 -mt-10 relative z-20">
-                <div className="max-w-5xl mx-auto px-4">
-                    <AdmissionsAnnouncement />
-                </div>
-            </section>
 
-            {/* Guides Section */}
-            <section id="guides" className="py-24 relative z-20 -mt-10">
+            {/* School Branches Overview */}
+            <section className="py-20 relative z-20 -mt-12">
                 <div className="max-w-7xl mx-auto px-4">
-                    <div className="grid md:grid-cols-2 gap-8">
-                        {/* Applicants Card */}
-                        <div className="group relative bg-white rounded-[2rem] p-10 shadow-2xl shadow-slate-200/50 border border-slate-100 hover:-translate-y-2 transition-all duration-500">
-                            <div className="absolute top-0 right-0 p-8 opacity-5 group-hover:opacity-10 transition-opacity">
-                                <UserPlus className="w-32 h-32" />
+                    <div className="grid md:grid-cols-3 gap-6">
+                        <div className="bg-white rounded-3xl p-8 shadow-xl shadow-blue-900/5 border border-blue-100">
+                            <div className="w-14 h-14 rounded-2xl bg-blue-50 flex items-center justify-center mb-6 text-blue-600">
+                                <BookOpen className="w-7 h-7" />
                             </div>
-                            <div className="w-16 h-16 rounded-2xl bg-indigo-50 flex items-center justify-center mb-8 group-hover:scale-110 transition-transform">
-                                <UserPlus className="w-8 h-8 text-indigo-600" />
-                            </div>
-                            <h2 className="text-3xl font-black text-slate-900 uppercase tracking-tight mb-4">Prospective Applicants</h2>
-                            <p className="text-slate-500 font-medium leading-relaxed mb-8">
-                                Starting a new journey? Learn exactly how to purchase your application form, fill out your details, upload documents, and track your admission status in real-time.
+                            <h2 className="text-xl font-black text-blue-950 uppercase tracking-tight mb-2">
+                                Minaret Nursery School
+                            </h2>
+                            <p className="text-sm text-slate-600 leading-relaxed">
+                                Early years foundation covering Creche, Nursery 1, Nursery 2, and Kindergarten with weekly progress tracking, skills, and behavioural ratings.
                             </p>
-                            
-                            <ul className="space-y-4 mb-10">
-                                <li className="flex items-center gap-3 text-slate-700 font-medium">
-                                    <div className="w-6 h-6 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600">1</div>
-                                    Create a portal account safely
-                                </li>
-                                <li className="flex items-center gap-3 text-slate-700 font-medium">
-                                    <div className="w-6 h-6 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600">2</div>
-                                    Pay application and processing fees
-                                </li>
-                                <li className="flex items-center gap-3 text-slate-700 font-medium">
-                                    <div className="w-6 h-6 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600">3</div>
-                                    Submit and print application slip
-                                </li>
-                            </ul>
-
-                            <Link href="/guide/applicants" className="inline-flex w-full h-14 items-center justify-between rounded-xl bg-slate-900 px-6 text-sm font-bold uppercase tracking-wider text-white hover:bg-indigo-600 transition-colors">
-                                Read Applicant Guide <ChevronRight className="w-5 h-5" />
-                            </Link>
                         </div>
 
-                        {/* Returning Students Card */}
-                        <div className="group relative bg-white rounded-[2rem] p-10 shadow-2xl shadow-slate-200/50 border border-slate-100 hover:-translate-y-2 transition-all duration-500">
-                            <div className="absolute top-0 right-0 p-8 opacity-5 group-hover:opacity-10 transition-opacity">
-                                <Users className="w-32 h-32" />
+                        <div className="bg-white rounded-3xl p-8 shadow-xl shadow-blue-900/5 border border-blue-100">
+                            <div className="w-14 h-14 rounded-2xl bg-blue-100/70 flex items-center justify-center mb-6 text-blue-700">
+                                <Users className="w-7 h-7" />
                             </div>
-                            <div className="w-16 h-16 rounded-2xl bg-emerald-50 flex items-center justify-center mb-8 group-hover:scale-110 transition-transform">
-                                <Users className="w-8 h-8 text-emerald-600" />
-                            </div>
-                            <h2 className="text-3xl font-black text-slate-900 uppercase tracking-tight mb-4">Returning Students</h2>
-                            <p className="text-slate-500 font-medium leading-relaxed mb-8">
-                                Welcome back to a new session! Discover how the new portal handles your tuition payments, course registrations, result checking, and accommodation.
+                            <h2 className="text-xl font-black text-blue-950 uppercase tracking-tight mb-2">
+                                Minaret Primary School
+                            </h2>
+                            <p className="text-sm text-slate-600 leading-relaxed">
+                                Primary 1 through Primary 6 structured curriculum with continuous assessment summaries, Ministry dossier reporting, and parent progress visibility.
                             </p>
-                            
-                            <ul className="space-y-4 mb-10">
-                                <li className="flex items-center gap-3 text-slate-700 font-medium">
-                                    <div className="w-6 h-6 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600">1</div>
-                                    Secure login using Matric Number
-                                </li>
-                                <li className="flex items-center gap-3 text-slate-700 font-medium">
-                                    <div className="w-6 h-6 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600">2</div>
-                                    Clear structured session invoices
-                                </li>
-                                <li className="flex items-center gap-3 text-slate-700 font-medium">
-                                    <div className="w-6 h-6 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600">3</div>
-                                    Register semester courses online
-                                </li>
-                            </ul>
+                        </div>
 
-                            <div className="space-y-3">
-                                <Link href="/student-lookup" className="inline-flex w-full h-14 items-center justify-between rounded-xl bg-indigo-600 px-6 text-sm font-bold uppercase tracking-wider text-white hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-600/20">
-                                    <span>🔍 Find Account & Reset Password</span> <ChevronRight className="w-5 h-5" />
-                                </Link>
-                                <Link href="/guide/returning-students" className="inline-flex w-full h-12 items-center justify-between rounded-xl bg-slate-100 px-6 text-xs font-bold uppercase tracking-wider text-slate-700 hover:bg-slate-200 transition-colors">
-                                    <span>Read Student Guide</span> <ChevronRight className="w-4 h-4" />
-                                </Link>
+                        <div className="bg-white rounded-3xl p-8 shadow-xl shadow-blue-900/5 border border-blue-100">
+                            <div className="w-14 h-14 rounded-2xl bg-blue-600 flex items-center justify-center mb-6 text-white shadow-lg shadow-blue-600/25">
+                                <GraduationCap className="w-7 h-7" />
                             </div>
+                            <h2 className="text-xl font-black text-blue-950 uppercase tracking-tight mb-2">
+                                {instName} (Secondary)
+                            </h2>
+                            <p className="text-sm text-slate-600 leading-relaxed">
+                                Junior Secondary (JSS 1–3) and Senior Secondary (SSS 1–3 Science, Arts &amp; Commercial) with subject grouping, mid-term &amp; terminal report cards.
+                            </p>
                         </div>
                     </div>
                 </div>
             </section>
 
-            {/* General Info / Features */}
-            <section className="py-24 bg-white border-t border-slate-100">
-                <div className="max-w-7xl mx-auto px-4 text-center">
-                    <h2 className="text-3xl md:text-4xl font-black text-slate-900 uppercase italic tracking-tighter mb-16">Core Portal Systems</h2>
-                    <div className="grid md:grid-cols-4 gap-8">
-                        <div className="p-8 rounded-3xl bg-slate-50 hover:bg-slate-100 transition-colors">
-                            <ShieldCheck className="w-12 h-12 text-indigo-600 mx-auto mb-6" />
-                            <h3 className="text-xl font-bold text-slate-900 mb-3">Secure Identity</h3>
-                            <p className="text-slate-500 font-medium leading-relaxed text-sm">Centralized authentication ensuring that your academic records, payments, and personal information are strictly protected.</p>
+            {/* Core Portal Capabilities */}
+            <section className="pb-24">
+                <div className="max-w-7xl mx-auto px-4">
+                    <div className="bg-gradient-to-br from-blue-900 to-blue-950 rounded-[2rem] p-10 md:p-14 text-white shadow-2xl shadow-blue-950/20">
+                        <div className="max-w-2xl mb-10">
+                            <p className="text-xs font-black uppercase tracking-[0.25em] text-sky-300 mb-2">
+                                Built for Excellence
+                            </p>
+                            <h2 className="text-3xl md:text-4xl font-black tracking-tight">
+                                Everything Teachers, Students &amp; Parents Need
+                            </h2>
                         </div>
-                        <div className="p-8 rounded-3xl bg-slate-50 hover:bg-slate-100 transition-colors">
-                            <CreditCard className="w-12 h-12 text-emerald-600 mx-auto mb-6" />
-                            <h3 className="text-xl font-bold text-slate-900 mb-3">Wallet & Payments</h3>
-                            <p className="text-slate-500 font-medium leading-relaxed text-sm">Top up your portal wallet using modern payment gateways to instantly clear fee invoices and print official receipts.</p>
-                        </div>
-                        <div className="p-8 rounded-3xl bg-slate-50 hover:bg-slate-100 transition-colors">
-                            <GraduationCap className="w-12 h-12 text-amber-500 mx-auto mb-6" />
-                            <h3 className="text-xl font-bold text-slate-900 mb-3">Academic Registry</h3>
-                            <p className="text-slate-500 font-medium leading-relaxed text-sm">Real-time access to your course history, CGPA calculation, and transcript request processing without leaving the portal.</p>
-                        </div>
-                        <div className="p-8 rounded-3xl bg-slate-50 hover:bg-slate-100 transition-colors">
-                            <HelpCircle className="w-12 h-12 text-rose-500 mx-auto mb-6" />
-                            <h3 className="text-xl font-bold text-slate-900 mb-3">Help & Support</h3>
-                            <p className="text-slate-500 font-medium leading-relaxed text-sm">Open support tickets seamlessly from your dashboard to resolve issues with IT or Bursary in record time. Never get stuck!</p>
+
+                        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                            {[
+                                {
+                                    icon: ClipboardCheck,
+                                    title: "Curriculum Grading",
+                                    desc: "Automated CA & Exam totals, grades, subject grouping, and switchable rankings.",
+                                },
+                                {
+                                    icon: Award,
+                                    title: "Custom Report Cards",
+                                    desc: "Nursery, Primary, Secondary, Mid-Term, and Annual printable report sheets.",
+                                },
+                                {
+                                    icon: BookOpen,
+                                    title: "Online Assignments",
+                                    desc: "Teachers publish tasks, students submit online, and teachers grade with feedback.",
+                                },
+                                {
+                                    icon: ShieldCheck,
+                                    title: "Parent & Admin Access",
+                                    desc: "Secure role-based access for administrators, teachers, students, and parents.",
+                                },
+                            ].map((item) => {
+                                const Icon = item.icon;
+                                return (
+                                    <div
+                                        key={item.title}
+                                        className="rounded-2xl bg-white/5 border border-blue-400/20 p-6 space-y-3"
+                                    >
+                                        <div className="w-11 h-11 rounded-xl bg-blue-500/20 text-sky-300 flex items-center justify-center">
+                                            <Icon className="w-5 h-5" />
+                                        </div>
+                                        <h3 className="font-black text-base text-white">{item.title}</h3>
+                                        <p className="text-xs text-blue-100/75 leading-relaxed">{item.desc}</p>
+                                    </div>
+                                );
+                            })}
                         </div>
                     </div>
                 </div>
             </section>
-
-
         </div>
     );
 }

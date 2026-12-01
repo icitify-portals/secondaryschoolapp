@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="Minaret School Logo Placeholder">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e3a8a"/>
+      <stop offset="55%" stop-color="#1d4ed8"/>
+      <stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="184" height="184" rx="40" fill="url(#bg)"/>
+  <rect x="18" y="18" width="164" height="164" rx="32" fill="none" stroke="#93c5fd" stroke-width="2.5" stroke-opacity="0.55" stroke-dasharray="6 4"/>
+  <path d="M56 132V68h18l26 36 26-36h18v64h-18V96l-26 34-26-34v36H56z" fill="#ffffff"/>
+  <text x="100" y="164" text-anchor="middle" fill="#dbeafe" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="800" letter-spacing="2.2">MINARET</text>
+</svg>

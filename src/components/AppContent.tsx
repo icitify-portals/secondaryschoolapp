@@ -26,6 +26,8 @@ import { PublicFooter } from "@/components/PublicFooter";
 import { IntelligentTutoringSystem } from "@/components/ai/IntelligentTutoringSystem";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { CommandPalette } from "@/components/CommandPalette";
+import { useBranch } from "@/providers/BranchProvider";
+import { MobileBottomNav } from "@/components/MobileBottomNav";
 
 const statusConfig: Record<string, { label: string; color: string; bgColor: string; icon: any; message: string }> = {
     graduated: {
@@ -74,12 +76,18 @@ function isPathAllowed(pathname: string): boolean {
 export function AppContent({ children, enabledModules }: { children: React.ReactNode; enabledModules?: Record<string, boolean> }) {
     const pathname = usePathname();
     const { data: session } = useSession();
+    const { branchBranding, activeUnit } = useBranch();
     const [mobileOpen, setMobileOpen] = useState(false);
     const [mounted, setMounted] = useState(false);
 
     useEffect(() => {
         setMounted(true);
     }, []);
+
+    // Auto-close mobile drawer on route change
+    useEffect(() => {
+        setMobileOpen(false);
+    }, [pathname]);
 
     const isAuthPage = pathname === "/login" || 
                        pathname === "/register" || 
@@ -148,6 +156,7 @@ export function AppContent({ children, enabledModules }: { children: React.React
                 <main className="flex-1 h-screen overflow-y-auto bg-slate-50 text-slate-900 min-w-0 print:p-0 print:overflow-visible print:bg-white">
                     {children}
                 </main>
+                <MobileBottomNav role={(session?.user as any)?.role || ""} onOpenMenu={() => setMobileOpen(true)} />
             </div>
         );
     }
@@ -167,7 +176,7 @@ export function AppContent({ children, enabledModules }: { children: React.React
             />
             <div className="flex-1 flex flex-col min-w-0">
                 {/* Mobile header bar */}
-                <header className="md:hidden sticky top-0 z-40 bg-slate-900 text-white px-4 py-3 flex items-center gap-3 shadow-lg">
+                <header className="md:hidden sticky top-0 z-40 text-white px-4 py-3 flex items-center gap-3 shadow-lg" style={{ backgroundColor: branchBranding?.secondaryColor || "#0f172a" }}>
                     <button
                         onClick={() => setMobileOpen(true)}
                         className="p-1.5 rounded-lg hover:bg-white/10 transition-all"
@@ -177,10 +186,10 @@ export function AppContent({ children, enabledModules }: { children: React.React
                     </button>
                     <div className="flex items-center gap-2">
                           <div className="p-1 bg-white rounded-lg">
-                              <img src="/fss_logo.png" alt="FSS Logo" className="w-5 h-5 object-contain" />
+                              <img src={branchBranding?.logoUrl || "/minaret-logo-placeholder.svg"} alt={branchBranding?.name || "Minaret School Logo"} className="w-5 h-5 object-contain" onError={(e) => { e.currentTarget.src = "/minaret-logo-placeholder.svg"; }} />
                           </div>
                           <div className="flex flex-col">
-                              <span className="font-black text-sm truncate">FSSPortal</span>
+                              <span className="font-black text-sm truncate">{branchBranding?.name || "Minaret Portal"}</span>
                               {(session?.user as any)?.matricNumber && (
                                   <span className="text-[10px] text-slate-300 font-mono tracking-widest leading-none">{(session?.user as any)?.matricNumber}</span>
                               )}
@@ -193,8 +202,12 @@ export function AppContent({ children, enabledModules }: { children: React.React
 
                 {/* Desktop top bar */}
                 <div className="hidden md:flex items-center justify-between px-6 py-3 bg-white border-b border-slate-100 shadow-sm sticky top-0 z-30 gap-4">
-                    <div className="flex items-center gap-3">
-                        <span className="font-bold text-slate-700">{(session?.user as any)?.name}</span>
+                    <div className="flex items-center gap-3 min-w-0">
+                        <img src={branchBranding?.logoUrl || "/minaret-logo-placeholder.svg"} alt={branchBranding?.name || "Logo"} className="w-7 h-7 rounded-lg object-contain border border-slate-200 p-0.5 bg-white shrink-0" onError={(e) => { e.currentTarget.src = "/minaret-logo-placeholder.svg"; }} />
+                        <span className="font-extrabold text-blue-950 text-sm truncate">{branchBranding?.name || "Minaret Portal"}</span>
+                        {activeUnit?.code && (<span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold uppercase tracking-wider shrink-0">{activeUnit.code}</span>)}
+                        <span className="text-slate-300">·</span>
+                        <span className="font-bold text-slate-700 truncate">{(session?.user as any)?.name}</span>
                         {(session?.user as any)?.matricNumber && (
                              <span className="px-2.5 py-1 bg-slate-100 text-slate-600 rounded-md text-xs font-mono font-bold tracking-widest border border-slate-200 shadow-sm">
                                  {(session?.user as any)?.matricNumber}
@@ -204,7 +217,7 @@ export function AppContent({ children, enabledModules }: { children: React.React
                     <NotificationBell />
                 </div>
 
-                <main className="flex-1 overflow-y-auto relative" role="main">
+                <main className="flex-1 overflow-y-auto relative pb-20 md:pb-0" role="main">
 
                     {statusInfo && (
                         <div className={`px-4 py-3 border-b flex items-center gap-3 ${statusInfo.bgColor}`}>

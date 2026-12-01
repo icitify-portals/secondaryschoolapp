@@ -1,51 +1,20 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React from "react";
 import { useParams, useSearchParams } from "next/navigation";
-import { useSession } from "next-auth/react";
-import ScoreEntry from "@/components/lms/ScoreEntry";
-import { Loader2, ArrowLeft } from "lucide-react";
+import CurriculumGradebook from "@/components/lms/CurriculumGradebook";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-
-// Since we need to fetch students with their existing scores, we'll use a small client-side fetcher or a server action
-import { getStudentsForSubjectGrading } from "@/actions/grading"; 
 
 export default function SubjectEntryPage() {
     const params = useParams();
     const searchParams = useSearchParams();
-    const { data: session } = useSession();
-    
-    const courseId = parseInt(params.courseId as string);
-    const groupId = parseInt(params.groupId as string);
-    const sessionId = parseInt(searchParams.get("sessionId") || "0");
-    const term = searchParams.get("term") || "1";
 
-    const [studentData, setStudentData] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
-
-    useEffect(() => {
-        if (courseId && groupId && sessionId) {
-            loadStudents();
-        }
-    }, [courseId, groupId, sessionId, term]);
-
-    const loadStudents = async () => {
-        setLoading(true);
-        // We call the existing grading action logic
-        const data = await getStudentsForSubjectGrading(courseId, sessionId, term as any, groupId);
-        setStudentData(data);
-        setLoading(false);
-    };
-
-    if (loading) {
-        return (
-            <div className="flex flex-col items-center justify-center min-h-screen">
-                <Loader2 className="w-10 h-10 animate-spin text-indigo-600 mb-4" />
-                <p className="text-slate-500 font-medium">Loading class list...</p>
-            </div>
-        );
-    }
+    const courseId = parseInt(params.courseId as string, 10);
+    const groupId = parseInt(params.groupId as string, 10);
+    const sessionId = parseInt(searchParams.get("sessionId") || "0", 10);
+    const term = (searchParams.get("term") || "1") as "1" | "2" | "3";
 
     return (
         <div className="p-8 max-w-[1600px] w-full mx-auto space-y-6">
@@ -55,14 +24,21 @@ export default function SubjectEntryPage() {
                         <ArrowLeft className="w-5 h-5" />
                     </Button>
                 </Link>
-                <h1 className="text-2xl font-black text-slate-900 uppercase">Subject Grading Entry</h1>
+                <div>
+                    <h1 className="text-2xl font-black text-slate-900 uppercase">
+                        Curriculum Subject Grading
+                    </h1>
+                    <p className="text-xs text-slate-500 font-medium">
+                        Scores are automatically validated and weighted using this branch&apos;s active curriculum scheme.
+                    </p>
+                </div>
             </div>
 
-            <ScoreEntry 
+            <CurriculumGradebook
                 courseId={courseId}
                 sessionId={sessionId}
-                semester={term as any}
-                students={studentData}
+                term={term}
+                groupId={groupId}
             />
         </div>
     );

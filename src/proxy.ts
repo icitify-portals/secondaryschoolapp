@@ -86,7 +86,20 @@ export const proxy = auth((req: NextRequest) => {
     }
 
     // ── 2. Tenant DB resolution (in-memory cache) ──
-    let dbName = "school_portal";
+    const defaultDbName = (() => {
+        if (process.env.DB_NAME) return process.env.DB_NAME;
+        try {
+            const url = process.env.DATABASE_URL;
+            if (url) {
+                const name = new URL(url).pathname.replace(/^\//, "");
+                if (name) return name;
+            }
+        } catch {
+            // ignore
+        }
+        return "secondaryportal";
+    })();
+    let dbName = defaultDbName;
     const cached = tenantCache.get(hostname);
 
     if (cached && Date.now() < cached.expiry) {
@@ -94,7 +107,7 @@ export const proxy = auth((req: NextRequest) => {
     } else {
         const isIp = /^(\d{1,3}\.){3}\d{1,3}(:\d+)?$/.test(hostname);
         if (isIp || hostname.includes("fssibadan.edu.ng") || hostname.includes("localhost") || hostname.includes("127.0.0.1")) {
-            dbName = "school_portal";
+            dbName = defaultDbName;
         } else if (hostname.includes("ajatschools.local")) {
             dbName = "portal_AJAT_ACADEMY";
         } else if (hostname.includes("citadeluniversity.local")) {
@@ -179,11 +192,12 @@ export const config = {
     matcher: [
         /*
          * Match all request paths except:
+         * - api/auth (NextAuth handles its own CSRF & session cookies)
          * - _next/static (static files)
          * - _next/image (image optimization)
          * - favicon.ico (favicon)
          * - public files (images, etc.)
          */
-        "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+        "/((?!api/auth|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
     ],
 };

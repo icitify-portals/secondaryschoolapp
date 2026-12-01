@@ -285,19 +285,28 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                     }
                 }
 
-                // If not an email, check if rawInput matches username, portal ID, or username@fssibadan.edu.ng directly
-                if (!user && !isEmail) {
+                // If not an email (or email not found directly), check custom username (schoolPortalId), local email prefix, or phone
+                if (!user) {
                     const normLogin = rawInput.toLowerCase();
+                    const cleanDigits = rawInput.replace(/\s+/g, '');
+                    const usernameOrs: any[] = [
+                        eq(users.email, normLogin),
+                        sql`LOWER(${users.schoolPortalId}) = ${normLogin}`,
+                    ];
+                    if (!isEmail) {
+                        usernameOrs.push(
+                            eq(users.email, `${normLogin}@minaretschool.local`),
+                            eq(users.email, `${normLogin}@fssibadan.edu.ng`)
+                        );
+                        if (/^[+0-9-]{7,20}$/.test(cleanDigits)) {
+                            usernameOrs.push(eq(users.phone, cleanDigits));
+                        }
+                    }
+
                     const [userByUsername] = await db
                         .select()
                         .from(users)
-                        .where(
-                            or(
-                                eq(users.email, normLogin),
-                                eq(users.email, `${normLogin}@fssibadan.edu.ng`),
-                                eq(users.schoolPortalId, normLogin)
-                            )
-                        )
+                        .where(or(...usernameOrs))
                         .orderBy(
                             sql`CASE WHEN ${users.status} = 'active' THEN 0 ELSE 1 END`,
                             desc(users.id)
@@ -316,6 +325,21 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                                 .limit(1);
                             if (stu) studentRecord = stu;
                         }
+                    }
+                }
+
+                // Also allow Staff ID login (e.g. MCHS-TCH-001)
+                if (!user && !isEmail) {
+                    const normStaffId = rawInput.toUpperCase().replace(/\s+/g, '');
+                    const [staffMatch] = await db
+                        .select({ user: users, staff: staffProfiles })
+                        .from(staffProfiles)
+                        .innerJoin(users, eq(staffProfiles.userId, users.id))
+                        .where(sql`UPPER(${staffProfiles.staffId}) = ${normStaffId}`)
+                        .limit(1);
+                    if (staffMatch?.user) {
+                        user = staffMatch.user;
+                        staffRecord = staffMatch.staff;
                     }
                 }
 

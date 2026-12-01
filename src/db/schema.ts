@@ -839,6 +839,7 @@ export const staffClassAssignments = mysqlTable('staff_class_assignments', {
   staffProfileId: int('staff_profile_id').references(() => staffProfiles.id).notNull(),
   groupId: int('group_id').references(() => studentGroups.id).notNull(),
   sessionId: int('session_id').references(() => academicSessions.id).notNull(),
+  role: mysqlEnum('role', ['class_teacher', 'assistant_class_teacher']).default('class_teacher').notNull(),
   assignedAt: timestamp('assigned_at').defaultNow(),
 });
 

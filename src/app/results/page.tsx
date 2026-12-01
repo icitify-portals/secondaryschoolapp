@@ -136,7 +136,7 @@ export default async function ResultsPage() {
         console.error("Results page data fetch error:", error);
     }
     const branding = {
-        name: brandingRows.find(r => ['institution_name', 'portal_name', 'INST_NAME'].includes(r.settingKey))?.settingValue || "FSS Portal",
+        name: brandingRows.find(r => ['institution_name', 'portal_name', 'INST_NAME'].includes(r.settingKey))?.settingValue || "Minaret Portal",
         motto: brandingRows.find(r => ['institution_motto', 'school_motto', 'INST_MOTTO'].includes(r.settingKey))?.settingValue || "Excellence in Learning",
         logoUrl: brandingRows.find(r => ['institution_logo', 'portal_logo', 'INST_LOGO'].includes(r.settingKey))?.settingValue || "/logo.png"
     };
