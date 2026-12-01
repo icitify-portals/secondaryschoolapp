@@ -108,30 +108,27 @@ function StudentsPageContent() {
     const graduantLevels = ["ND_GRADUANT", "ND_GRADUATED", "ND Graduant", "ND Graduated", "HND_GRADUANT", "HND_GRADUATED", "HND Graduant", "HND Graduated"];
     const levelIsGraduant = !!level && graduantLevels.includes(level);
     const statusOptions = [
-        { value: "active", label: "Active Students (ND 1, ND 2, HND 1, HND 2)" },
-        { value: "all", label: "All Records (Active & Graduants)" },
-        { value: "graduant", label: "All Graduants (ND & HND)" },
-        { value: "nd_graduant", label: "ND Graduants" },
-        { value: "hnd_graduant", label: "HND Graduants" },
-        { value: "applicant", label: "Applicants (NELFUND Ready - Unpaid Fees)" },
-        { value: "unlocked", label: "Unlocked / Registered (Fees Paid)" },
-        { value: "inactive", label: "Inactive (Graduants / Suspended / Withdrawn)" },
+        { value: "active", label: "Active Students" },
+        { value: "all", label: "All Records" },
+        { value: "unlocked", label: "Cleared (Fees Paid)" },
         { value: "suspended", label: "Suspended" },
         { value: "pending_review", label: "Pending Review" },
     ];
 
-    const levels = isK12 
-        ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(l => ({ value: String(l), label: `Grade ${l}` }))
-        : [
-            { value: "ND 1", label: "ND 1" },
-            { value: "ND 2", label: "ND 2" },
-            { value: "HND 1", label: "HND 1" },
-            { value: "HND 2", label: "HND 2" },
-            { value: "ND 2 & HND 2", label: "ND 2 & HND 2 (All Level 2)" },
-            { value: "ND 1 & HND 1", label: "ND 1 & HND 1 (All Level 1)" },
-            { value: "ND_GRADUANT", label: "ND Graduant" },
-            { value: "HND_GRADUANT", label: "HND Graduant" },
-          ];
+    const levels = [
+        { value: "1", label: "Primary 1" },
+        { value: "2", label: "Primary 2" },
+        { value: "3", label: "Primary 3" },
+        { value: "4", label: "Primary 4" },
+        { value: "5", label: "Primary 5" },
+        { value: "6", label: "Primary 6" },
+        { value: "7", label: "JSS 1" },
+        { value: "8", label: "JSS 2" },
+        { value: "9", label: "JSS 3" },
+        { value: "10", label: "SSS 1" },
+        { value: "11", label: "SSS 2" },
+        { value: "12", label: "SSS 3" },
+    ];
 
     const hasExplicitStatus = searchParams.has("status");
     const effectiveStatus = levelIsGraduant ? undefined : (search.trim() && !hasExplicitStatus ? "all" : statusParam);
@@ -638,7 +635,7 @@ function StudentsPageContent() {
                         value={levelParam || ""}
                         onChange={(e) => handleLevelChange(e.target.value)}
                     >
-                        <option value="">All Levels</option>
+                        <option value="">All Classes</option>
                         {levels.map((lvl) => (
                             <option key={lvl.value} value={lvl.value}>
                                 {lvl.label}
@@ -659,72 +656,6 @@ function StudentsPageContent() {
                     </select>
                     <select
                         className="px-3 h-10 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white shadow-sm text-xs font-bold uppercase tracking-wider text-slate-700 cursor-pointer"
-                        value={gradYearParam || ""}
-                        onChange={(e) => handleGradYearChange(e.target.value)}
-                        title="Filter graduants by year of graduation"
-                    >
-                        <option value="">All Graduation Years</option>
-                        <option value="unassigned">Legacy / Year Not Set</option>
-                        {graduationYears.map((y) => (
-                            <option key={y} value={y.toString()}>{`Graduated ${y}`}</option>
-                        ))}
-                    </select>
-                    <select
-                        className="px-3 h-10 rounded-xl border border-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-emerald-50 shadow-sm text-xs font-bold uppercase tracking-wider text-emerald-800 cursor-pointer"
-                        value=""
-                        disabled={exporting || loading}
-                        onChange={(e) => {
-                            const v = e.target.value;
-                            if (!v) return;
-                            const parts = v.split(":");
-                            const format = (parts[0] === "csv" ? "csv" : "excel") as "csv" | "excel";
-                            const type = parts[1];
-                            const val = parts.slice(2).join(":");
-
-                            if (type === "active_all") {
-                                handleExport(format, { status: "active", clearLevel: true, clearGradYear: true });
-                            } else if (["ND 1", "ND 2", "HND 1", "HND 2", "ND 2 & HND 2", "ND 1 & HND 1"].includes(type)) {
-                                handleExport(format, { level: type, status: "active", clearGradYear: true });
-                            } else if (type === "graduant_all") {
-                                handleExport(format, { status: "graduant", clearLevel: true, clearGradYear: true });
-                            } else if (type === "grad_year") {
-                                handleExport(format, { status: "graduant", graduationYear: val, clearLevel: true });
-                            }
-                        }}
-                        title="One-click download by active level, cohort, or graduation year"
-                    >
-                        <option value="">Quick Download...</option>
-                        <optgroup label="📗 EXCEL (.xlsx)">
-                            <option value="excel:active_all">All Active Students (ND 1–2, HND 1–2) — Excel</option>
-                            <option value="excel:ND 1">Active ND 1 Only — Excel</option>
-                            <option value="excel:ND 2">Active ND 2 Only — Excel</option>
-                            <option value="excel:HND 1">Active HND 1 Only — Excel</option>
-                            <option value="excel:HND 2">Active HND 2 Only — Excel</option>
-                            <option value="excel:ND 2 & HND 2">Active ND 2 &amp; HND 2 (All Level 2) — Excel</option>
-                            <option value="excel:ND 1 & HND 1">Active ND 1 &amp; HND 1 (All Level 1) — Excel</option>
-                            <option value="excel:graduant_all">All Graduants (ND &amp; HND) — Excel</option>
-                            <option value="excel:grad_year:unassigned">Graduants — Legacy / Year Not Set — Excel</option>
-                            {graduationYears.map((y) => (
-                                <option key={`dl-xlsx-${y}`} value={`excel:grad_year:${y}`}>{`Graduants — ${y} — Excel`}</option>
-                            ))}
-                        </optgroup>
-                        <optgroup label="📄 CSV (.csv)">
-                            <option value="csv:active_all">All Active Students (ND 1–2, HND 1–2) — CSV</option>
-                            <option value="csv:ND 1">Active ND 1 Only — CSV</option>
-                            <option value="csv:ND 2">Active ND 2 Only — CSV</option>
-                            <option value="csv:HND 1">Active HND 1 Only — CSV</option>
-                            <option value="csv:HND 2">Active HND 2 Only — CSV</option>
-                            <option value="csv:ND 2 & HND 2">Active ND 2 &amp; HND 2 (All Level 2) — CSV</option>
-                            <option value="csv:ND 1 & HND 1">Active ND 1 &amp; HND 1 (All Level 1) — CSV</option>
-                            <option value="csv:graduant_all">All Graduants (ND &amp; HND) — CSV</option>
-                            <option value="csv:grad_year:unassigned">Graduants — Legacy / Year Not Set — CSV</option>
-                            {graduationYears.map((y) => (
-                                <option key={`dl-csv-${y}`} value={`csv:grad_year:${y}`}>{`Graduants — ${y} — CSV`}</option>
-                            ))}
-                        </optgroup>
-                    </select>
-                    <select
-                        className="px-3 h-10 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white shadow-sm text-xs font-bold uppercase tracking-wider text-slate-700 cursor-pointer"
                         value={sessionParam || ""}
                         onChange={(e) => handleSessionChange(e.target.value)}
                     >
@@ -738,41 +669,6 @@ function StudentsPageContent() {
                                 {s.isCurrent ? " (Current)" : s.status === "archived" ? " (Archived)" : ""}
                                 {` - ${(s.studentCount || 0).toLocaleString()}`}
                             </option>
-                        ))}
-                    </select>
-                    
-                    <select
-                        className="px-3 h-10 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white shadow-sm text-xs font-bold uppercase tracking-wider text-slate-700 cursor-pointer"
-                        value={semesterParam || ""}
-                        onChange={(e) => handleSemesterChange(e.target.value)}
-                    >
-                        <option value="">All Semesters</option>
-                        <option value="1">1st Semester</option>
-                        <option value="2">2nd Semester</option>
-                    </select>
-
-                    <select
-                        className="px-3 h-10 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white shadow-sm text-xs font-bold uppercase tracking-wider text-slate-700 cursor-pointer"
-                        value={deptIdParam || ""}
-                        onChange={(e) => handleDepartmentChange(e.target.value)}
-                    >
-                        <option value="">All Departments</option>
-                        {departmentsList.map((d) => (
-                            <option key={d.id} value={d.id.toString()}>{d.name}</option>
-                        ))}
-                    </select>
-
-                    <select
-                        className="px-3 h-10 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white shadow-sm text-xs font-bold uppercase tracking-wider text-slate-700 cursor-pointer"
-                        value={progIdParam || ""}
-                        onChange={(e) => handleProgrammeChange(e.target.value)}
-                    >
-                        <option value="">All Programmes</option>
-                        {(deptIdParam
-                            ? programmesList.filter((p) => String(p.deptId) === String(deptIdParam))
-                            : programmesList
-                        ).map((p) => (
-                            <option key={p.id} value={p.id.toString()}>{p.name}</option>
                         ))}
                     </select>
 
@@ -818,15 +714,11 @@ function StudentsPageContent() {
                 </div>
             </div>
 
-            {/* Quick Status & Level Filter Tabs */}
+            {/* Quick Status & Class Level Filter Tabs */}
             <div className="flex flex-wrap items-center gap-2">
                 {[
                     { id: "active", label: "Active Students", count: statusCounts?.active },
                     { id: "all", label: "All Records", count: statusCounts?.all },
-                    { id: "graduant", label: "All Graduants", count: (statusCounts?.nd_graduant || 0) + (statusCounts?.hnd_graduant || 0) },
-                    { id: "nd_graduant", label: "ND Graduants", count: statusCounts?.nd_graduant },
-                    { id: "hnd_graduant", label: "HND Graduants", count: statusCounts?.hnd_graduant },
-                    { id: "applicant", label: "Applicants (NELFUND Ready)", count: statusCounts?.applicant },
                     { id: "suspended", label: "Suspended", count: statusCounts?.suspended },
                     { id: "pending_review", label: "Pending Review", count: statusCounts?.pending_review },
                 ].map((tab) => {
@@ -838,7 +730,7 @@ function StudentsPageContent() {
                             onClick={() => handleStatusChange(tab.id)}
                             className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-sm ${
                                 isSelected
-                                    ? "bg-indigo-600 text-white shadow-indigo-200"
+                                    ? "bg-blue-600 text-white shadow-blue-200"
                                     : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 hover:text-slate-900"
                             }`}
                         >
@@ -856,20 +748,27 @@ function StudentsPageContent() {
                     );
                 })}
                 <div className="h-5 w-px bg-slate-200 mx-1 hidden sm:block" />
-                {["ND 1", "ND 2", "HND 1", "HND 2"].map((lvl) => {
-                    const isLvlSelected = levelParam === lvl;
+                {[
+                    { val: "7", label: "JSS 1" },
+                    { val: "8", label: "JSS 2" },
+                    { val: "9", label: "JSS 3" },
+                    { val: "10", label: "SSS 1" },
+                    { val: "11", label: "SSS 2" },
+                    { val: "12", label: "SSS 3" },
+                ].map((lvl) => {
+                    const isLvlSelected = levelParam === lvl.val;
                     return (
                         <button
-                            key={lvl}
+                            key={lvl.val}
                             type="button"
-                            onClick={() => handleLevelChange(isLvlSelected ? "" : lvl)}
+                            onClick={() => handleLevelChange(isLvlSelected ? "" : lvl.val)}
                             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-sm ${
                                 isLvlSelected
                                     ? "bg-emerald-600 text-white shadow-emerald-200"
                                     : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 hover:text-slate-900"
                             }`}
                         >
-                            {lvl}
+                            {lvl.label}
                         </button>
                     );
                 })}
