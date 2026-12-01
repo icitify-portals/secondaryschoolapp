@@ -106,7 +106,14 @@ export const proxy = auth((req: NextRequest) => {
         dbName = cached.dbName;
     } else {
         const isIp = /^(\d{1,3}\.){3}\d{1,3}(:\d+)?$/.test(hostname);
-        if (isIp || hostname.includes("fssibadan.edu.ng") || hostname.includes("localhost") || hostname.includes("127.0.0.1")) {
+        if (
+            isIp ||
+            hostname.includes("icitifysolution.com") ||
+            hostname.includes("minaretschool") ||
+            hostname.includes("fssibadan.edu.ng") ||
+            hostname.includes("localhost") ||
+            hostname.includes("127.0.0.1")
+        ) {
             dbName = defaultDbName;
         } else if (hostname.includes("ajatschools.local")) {
             dbName = "portal_AJAT_ACADEMY";

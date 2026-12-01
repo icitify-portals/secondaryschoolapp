@@ -40,6 +40,7 @@ services:
     env_file: .env
     environment:
       - DATABASE_URL=mysql://secondary_user:SecondaryPass123!@secondary-portal-db:3306/secondaryportal
+      - CLI_DB_OVERRIDE=secondaryportal
       - NEXT_PUBLIC_APP_URL=https://minaretschool.icitifysolution.com
       - NEXTAUTH_URL=https://minaretschool.icitifysolution.com
       - AUTH_URL=https://minaretschool.icitifysolution.com
