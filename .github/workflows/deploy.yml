@@ -7,7 +7,7 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: icitify-portals/school-portal-app
+  IMAGE_NAME: icitify-portals/secondaryschoolapp
 
 jobs:
   build-and-push:
@@ -62,7 +62,7 @@ jobs:
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           script: |
-            cd /var/www/school-portal
+            cd /var/www/secondaryschoolapp
             docker compose pull
             docker compose up -d --remove-orphans
             docker image prune -f
