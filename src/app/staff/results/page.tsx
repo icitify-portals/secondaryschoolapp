@@ -15,6 +15,8 @@ export default function TeacherResultRecordingPage() {
     const [sessions, setSessions] = useState<any[]>([]);
     const [groups, setGroups] = useState<any[]>([]);
     const [courses, setCourses] = useState<any[]>([]);
+    const [isAdmin, setIsAdmin] = useState(false);
+    const [assignedPairs, setAssignedPairs] = useState<Array<{ groupId: number; courseId: number; courseName: string; courseCode: string }>>([]);
 
     const [selectedGroupId, setSelectedGroupId] = useState<number>(0);
     const [selectedCourseId, setSelectedCourseId] = useState<number>(0);
@@ -32,16 +34,45 @@ export default function TeacherResultRecordingPage() {
             const sList = res.sessions || [];
             const gList = res.groups || [];
             const cList = res.courses || [];
+            const pairs = (res as any).assignedPairs || [];
+            const adminFlag = Boolean(res.isAdmin);
             setSessions(sList);
             setGroups(gList);
             setCourses(cList);
+            setAssignedPairs(pairs);
+            setIsAdmin(adminFlag);
             if (res.activeSession) setSelectedSessionId(res.activeSession.id);
-            if (gList.length > 0) setSelectedGroupId(gList[0].id);
-            if (cList.length > 0) setSelectedCourseId(cList[0].id);
+            if (gList.length > 0) {
+                const firstGid = gList[0].id;
+                setSelectedGroupId(firstGid);
+                if (!adminFlag && pairs.length > 0) {
+                    const validForGroup = pairs.filter((p: any) => p.groupId === firstGid);
+                    setSelectedCourseId(validForGroup[0]?.courseId || 0);
+                } else if (cList.length > 0) {
+                    setSelectedCourseId(cList[0].id);
+                }
+            }
         } else {
             toast.error(res.error || "Failed to load result recording workspace");
         }
         setLoading(false);
+    };
+
+    const visibleCourses = isAdmin
+        ? courses
+        : assignedPairs
+              .filter((p) => p.groupId === selectedGroupId)
+              .map((p) => ({ id: p.courseId, name: p.courseName, code: p.courseCode }))
+              .sort((a, b) => a.name.localeCompare(b.name));
+
+    const handleGroupChange = (newGroupId: number) => {
+        setSelectedGroupId(newGroupId);
+        if (!isAdmin) {
+            const validForGroup = assignedPairs.filter((p) => p.groupId === newGroupId);
+            if (!validForGroup.some((p) => p.courseId === selectedCourseId)) {
+                setSelectedCourseId(validForGroup[0]?.courseId || 0);
+            }
+        }
     };
 
     if (loading) {
@@ -95,7 +126,7 @@ export default function TeacherResultRecordingPage() {
                         </label>
                         <select
                             value={selectedGroupId}
-                            onChange={(e) => setSelectedGroupId(Number(e.target.value))}
+                            onChange={(e) => handleGroupChange(Number(e.target.value))}
                             className="mt-1 w-full h-10 rounded-xl border border-slate-200 px-3 text-xs font-bold bg-white"
                         >
                             {groups.length === 0 && <option value={0}>No Assigned Classes</option>}
@@ -109,15 +140,15 @@ export default function TeacherResultRecordingPage() {
 
                     <div>
                         <label className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-                            Subject
+                            Assigned Subject
                         </label>
                         <select
                             value={selectedCourseId}
                             onChange={(e) => setSelectedCourseId(Number(e.target.value))}
                             className="mt-1 w-full h-10 rounded-xl border border-slate-200 px-3 text-xs font-bold bg-white"
                         >
-                            {courses.length === 0 && <option value={0}>No Assigned Subjects</option>}
-                            {courses.map((c) => (
+                            {visibleCourses.length === 0 && <option value={0}>No Assigned Subjects</option>}
+                            {visibleCourses.map((c) => (
                                 <option key={c.id} value={c.id}>
                                     {c.name} ({c.code})
                                 </option>

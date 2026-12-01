@@ -784,6 +784,7 @@ export async function getTeacherResultEntryBootstrap() {
 
         let groupList: Array<{ id: number; name: string; level: number; unitId: number | null; unitName: string | null }> = [];
         let courseList: Array<{ id: number; name: string; code: string }> = [];
+        let assignedPairs: Array<{ groupId: number; courseId: number; courseName: string; courseCode: string }> = [];
 
         if (isAdmin) {
             const [grps, crs] = await Promise.all([
@@ -816,44 +817,28 @@ export async function getTeacherResultEntryBootstrap() {
                 return { success: false, error: "Staff profile not found." };
             }
 
-            const [subAsgs, clsAsgs, lecAsgs] = await Promise.all([
-                db
-                    .select({
-                        groupId: studentGroups.id,
-                        groupName: studentGroups.name,
-                        level: studentGroups.level,
-                        unitId: studentGroups.unitId,
-                        unitName: institutionalUnits.name,
-                        courseId: courses.id,
-                        courseName: courses.name,
-                        courseCode: courses.code,
-                    })
-                    .from(staffSubjectAssignments)
-                    .innerJoin(studentGroups, eq(staffSubjectAssignments.groupId, studentGroups.id))
-                    .innerJoin(courses, eq(staffSubjectAssignments.courseId, courses.id))
-                    .leftJoin(institutionalUnits, eq(studentGroups.unitId, institutionalUnits.id))
-                    .where(eq(staffSubjectAssignments.staffProfileId, staff.id)),
-                db
-                    .select({
-                        id: studentGroups.id,
-                        name: studentGroups.name,
-                        level: studentGroups.level,
-                        unitId: studentGroups.unitId,
-                        unitName: institutionalUnits.name,
-                    })
-                    .from(staffClassAssignments)
-                    .innerJoin(studentGroups, eq(staffClassAssignments.groupId, studentGroups.id))
-                    .leftJoin(institutionalUnits, eq(studentGroups.unitId, institutionalUnits.id))
-                    .where(eq(staffClassAssignments.staffProfileId, staff.id)),
-                db
-                    .select({ id: courses.id, name: courses.name, code: courses.code })
-                    .from(courseLecturers)
-                    .innerJoin(courses, eq(courseLecturers.courseId, courses.id))
-                    .where(eq(courseLecturers.staffId, staff.id)),
-            ]);
+            // STRICT: Only subjects explicitly assigned to this teacher in staff_subject_assignments
+            const subAsgs = await db
+                .select({
+                    groupId: studentGroups.id,
+                    groupName: studentGroups.name,
+                    level: studentGroups.level,
+                    unitId: studentGroups.unitId,
+                    unitName: institutionalUnits.name,
+                    courseId: courses.id,
+                    courseName: courses.name,
+                    courseCode: courses.code,
+                })
+                .from(staffSubjectAssignments)
+                .innerJoin(studentGroups, eq(staffSubjectAssignments.groupId, studentGroups.id))
+                .innerJoin(courses, eq(staffSubjectAssignments.courseId, courses.id))
+                .leftJoin(institutionalUnits, eq(studentGroups.unitId, institutionalUnits.id))
+                .where(eq(staffSubjectAssignments.staffProfileId, staff.id));
 
             const gMap = new Map<number, any>();
-            for (const c of clsAsgs) gMap.set(c.id, c);
+            const cMap = new Map<number, any>();
+            const pairSeen = new Set<string>();
+
             for (const s of subAsgs) {
                 gMap.set(s.groupId, {
                     id: s.groupId,
@@ -862,12 +847,19 @@ export async function getTeacherResultEntryBootstrap() {
                     unitId: s.unitId,
                     unitName: s.unitName,
                 });
+                cMap.set(s.courseId, { id: s.courseId, name: s.courseName, code: s.courseCode });
+                const key = `${s.groupId}:${s.courseId}`;
+                if (!pairSeen.has(key)) {
+                    pairSeen.add(key);
+                    assignedPairs.push({
+                        groupId: s.groupId,
+                        courseId: s.courseId,
+                        courseName: s.courseName,
+                        courseCode: s.courseCode,
+                    });
+                }
             }
-            groupList = Array.from(gMap.values()).sort((a, b) => a.level - b.level);
-
-            const cMap = new Map<number, any>();
-            for (const s of subAsgs) cMap.set(s.courseId, { id: s.courseId, name: s.courseName, code: s.courseCode });
-            for (const l of lecAsgs) cMap.set(l.id, l);
+            groupList = Array.from(gMap.values()).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
             courseList = Array.from(cMap.values()).sort((a, b) => a.name.localeCompare(b.name));
         }
 
@@ -878,6 +870,7 @@ export async function getTeacherResultEntryBootstrap() {
             activeSession,
             groups: groupList,
             courses: courseList,
+            assignedPairs,
         };
     } catch (error: any) {
         return { success: false, error: error?.message || "Failed to load teacher result entry" };

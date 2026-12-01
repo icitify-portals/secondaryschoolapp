@@ -57,21 +57,15 @@ export async function getTeacherAssignmentsWorkspace() {
                 return { success: false, error: "Staff profile not found." };
             }
 
-            const [lecCourses, subCourses] = await Promise.all([
-                db
-                    .select({ id: courses.id, name: courses.name, code: courses.code })
-                    .from(courseLecturers)
-                    .innerJoin(courses, eq(courseLecturers.courseId, courses.id))
-                    .where(eq(courseLecturers.staffId, staff.id)),
-                db
-                    .select({ id: courses.id, name: courses.name, code: courses.code })
-                    .from(staffSubjectAssignments)
-                    .innerJoin(courses, eq(staffSubjectAssignments.courseId, courses.id))
-                    .where(eq(staffSubjectAssignments.staffProfileId, staff.id)),
-            ]);
+            // STRICT: Only subjects explicitly assigned to this teacher in staff_subject_assignments
+            const subCourses = await db
+                .select({ id: courses.id, name: courses.name, code: courses.code })
+                .from(staffSubjectAssignments)
+                .innerJoin(courses, eq(staffSubjectAssignments.courseId, courses.id))
+                .where(eq(staffSubjectAssignments.staffProfileId, staff.id));
 
             const map = new Map<number, { id: number; name: string; code: string }>();
-            for (const c of [...lecCourses, ...subCourses]) {
+            for (const c of subCourses) {
                 map.set(c.id, c);
             }
             courseList = Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
@@ -145,6 +139,29 @@ export async function createTeacherAssignment(data: {
         if (!session?.user?.id) return { success: false, error: "Authentication required" };
         const allowed = await hasRole(["staff", "admin", "superadmin", "registrar", "ict_manager"]);
         if (!allowed) return { success: false, error: "Unauthorized: Teacher or Admin access required" };
+
+        const isAdmin = await hasRole(["admin", "superadmin", "registrar", "ict_manager"]);
+        if (!isAdmin) {
+            const [staff] = await db
+                .select({ id: staffProfiles.id })
+                .from(staffProfiles)
+                .where(eq(staffProfiles.userId, parseInt(session.user.id, 10)))
+                .limit(1);
+            if (!staff) return { success: false, error: "Staff profile not found." };
+            const [assigned] = await db
+                .select({ id: staffSubjectAssignments.id })
+                .from(staffSubjectAssignments)
+                .where(
+                    and(
+                        eq(staffSubjectAssignments.staffProfileId, staff.id),
+                        eq(staffSubjectAssignments.courseId, data.courseId)
+                    )
+                )
+                .limit(1);
+            if (!assigned) {
+                return { success: false, error: "You can only create assignments for subjects assigned to you." };
+            }
+        }
 
         if (!data.courseId || !data.title.trim() || !data.description.trim()) {
             return { success: false, error: "Subject, Title, and Instructions are required." };
