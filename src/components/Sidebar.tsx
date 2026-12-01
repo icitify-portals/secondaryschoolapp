@@ -80,190 +80,40 @@ const applicantMenuItems: MenuItem[] = [
 ];
 
 const studentMenuItems: MenuItem[] = [
-    { name: "Dashboard", icon: LayoutDashboard, href: "/" },
-    { name: "Student Dossier", icon: FileText, href: "/student/dossier" },
-    { name: "Matriculation Oath", icon: ScrollText, href: "/student/matriculation" },
-    { name: "Health & Medical Form", icon: Stethoscope, href: "/student/medical" },
-    { name: "Course Registration", icon: BookOpen, href: "/student/courses/registration" },
-    {
-        name: "Academics",
-        icon: GraduationCap,
-        subItems: [
-            { name: "Admission Status", href: "/admission", module: "admission" },
-            { name: "Apply for HND / New Program", href: "/applicant" },
-            { name: "Course Registration", href: "/student/courses/registration" },
-            { name: "Add/Drop Module", href: "/student/registration/add-drop" },
-            { name: "My Registrations", href: "/student/courses/registration" },
-            { name: "Academic Transcript", href: "/student/transcript", module: "results" },
-            { name: "Graduate Documents", href: "/alumni/documents" },
-            { name: "Terminal Report Card", href: "/student/report-card" },
-            { name: "Weekly Timetable", href: "/student/timetable" },
-            { name: "Exam Clearance", href: "/student/clearance", module: "exams_records" },
-            { name: "Class Recordings", href: "/student/recordings" },
-            { name: "Learning Analytics", href: "/student/analytics", module: "results" },
-        ]
-    },
-    {
-        name: "E-Learning & ITS",
-        icon: BrainCircuit,
-        subItems: [
-            { name: "CBT Center", href: "/student/cbt" },
-            { name: "CBT Guide", href: "/student/cbt/guide" },
-            { name: "SmartBooks", href: "/student/smartbooks", module: "its" },
-            { name: "Tutor Feedback", href: "/student/evaluations" },
-        ]
-    },
-    {
-        name: "Payments & Wallet",
-        icon: Wallet,
-        module: "finance",
-        subItems: [
-            { name: "Finance Dashboard", href: "/student/finance" },
-            { name: "My Receipts", href: "/student/finance/receipts" },
-            { name: "Apply for Refund", href: "/student/finance/refund" },
-        ]
-    },
-    {
-        name: "Attendance",
-        icon: ClipboardList,
-        subItems: [
-            { name: "Scan QR", href: "/student/attendance" },
-            { name: "Attendance History", href: "/student/attendance/history" },
-            { name: "My Excuses", href: "/student/attendance/excuses" },
-        ]
-    },
-    {
-        name: "Sports & Achievements",
-        icon: Trophy,
-        subItems: [
-            { name: "Sports & Athletics", href: "/student/sports", module: "sports" },
-            { name: "Hero Series", href: "/student/hero-series", module: "gamification" },
-            { name: "My Achievements", href: "/student/achievements", module: "gamification" },
-            { name: "Leaderboard", href: "/student/leaderboard", module: "gamification" },
-        ]
-    },
-    {
-        name: "Campus Life & Tools",
-        icon: Home,
-        subItems: [
-            { name: "Hostel Management", href: "/hostel", module: "hostels" },
-            { name: "Medical Form", href: "/student/medical" },
-            { name: "Matriculation Oath", href: "/student/matriculation" },
-            { name: "SIWES Portal", href: "/student/siwes", module: "siwes" },
-            { name: "Digital ID Card", href: "/student/id-card" },
-            { name: "Library & OPAC", href: "/library", module: "library" },
-            { name: "Grievances & Appeals", href: "/student/grievances" },
-            { name: "Communications", href: "/communications" },
-            { name: "Status Changes", href: "/status" },
-            { name: "Report General Fault", href: "/maintenance-request" },
-            { name: "Vehicle Gate Pass", href: "/student/security-vehicle" },
-            { name: "Help & Support Tickets", href: "/student/support-tickets" },
-        ]
-    },
+    { name: "Dashboard", icon: LayoutDashboard, href: "/dashboard" },
+    { name: "School Fees & Receipts", icon: Wallet, href: "/student/fees" },
+    { name: "Assignments", icon: FileText, href: "/student/assignments" },
+    { name: "Report Card", icon: Award, href: "/student/report-card" },
+    { name: "E-Attendance & QR Pass", icon: ClipboardList, href: "/student/e-attendance" },
+    { name: "CBT & Quizzes", icon: BrainCircuit, href: "/student/cbt" },
+    { name: "Weekly Timetable", icon: Calendar, href: "/student/timetable" },
+    { name: "Digital ID Card", icon: Shield, href: "/student/id-card" },
     { name: "Profile", icon: User, href: "/profile" },
 ];
 
 const parentMenuItems: MenuItem[] = [
     { name: "My Dashboard", icon: LayoutDashboard, href: "/parent/dashboard" },
     { name: "Pay Wards' Fees (All Branches)", icon: Wallet, href: "/parent/fees" },
-    { name: "Communication Center", icon: MessageSquare, href: "/parent/messages" },
-    { name: "Financial Overview", icon: Wallet, href: "/parent/finance" },
+    { name: "Messages", icon: MessageSquare, href: "/parent/messages" },
     { name: "Profile", icon: User, href: "/profile" },
 ];
 
 const adminMenuItems: MenuItem[] = [
     { name: "Admin Dashboard", icon: LayoutDashboard, href: "/admin/dashboard" },
-    { name: "Master Overwatch", icon: Globe, href: "/super-admin/dashboard", role: "superadmin" },
-    { name: "Developer Analytics", icon: Activity, href: "/admin/system/developer-fees", role: "icitify_dev" },
+    { name: "School Branches & Settings", icon: Award, href: "/admin/settings/units" },
+    { name: "School Setup & Classes", icon: GraduationCap, href: "/admin/k12/setup" },
+    { name: "Student Management", icon: UsersIcon, href: "/admin/students" },
     {
-        name: "Portal Settings",
-        icon: Settings,
+        name: "Academics & Results",
+        icon: BookOpen,
         subItems: [
-            { name: "System Settings", href: "/admin/settings" },
-            { name: "Environment & API Keys", href: "/admin/settings/env" },
-            { name: "Module Governance", href: "/admin/settings/modules" },
-            { name: "Theme Customization", href: "/admin/settings/theme" },
-            { name: "System Backup", href: "/admin/system/backup" },
-            { name: "Integrations", href: "/admin/settings/integrations" },
-            { name: "Payment Gateways", href: "/admin/settings/payment-gateways" },
-            { name: "Developer APIs", href: "/admin/settings/developer" },
-        ]
-    },
-    { name: "Institutional Units", icon: Award, href: "/admin/settings/units" },
-    {
-        name: "Academics",
-        icon: GraduationCap,
-        module: "results",
-        subItems: [
-            { name: "Create Course", href: "/admin/courses" },
-            { name: "Faculties", href: "/admin/faculties" },
-            { name: "Departments", href: "/admin/departments" },
-            { name: "Programmes", href: "/admin/programmes" },
-            { name: "Curriculum Mapping", href: "/admin/curriculum" },
-            { name: "Course Assignments", href: "/admin/academics/assignments" },
+            { name: "Digital C.A. Sheet", href: "/staff/ca-sheet" },
+            { name: "Master Broadsheet", href: "/admin/k12/broadsheet" },
+            { name: "Report Cards & Dossiers", href: "/admin/k12/reports" },
+            { name: "Subject Manager", href: "/admin/courses" },
             { name: "Timetable", href: "/admin/academics/timetable" },
             { name: "Academic Calendar", href: "/admin/calendar" },
-            { name: "AI Data Capture", href: "/admin/data-capture", module: "its" },
-            { name: "Grading Systems", href: "/admin/settings/grading" },
-            { name: "Registration Controls", href: "/admin/registration/controls" },
-            { name: "Academic Transcripts", href: "/admin/academics/transcripts" },
-            { name: "Graduate Document Requests", href: "/admin/exams-records/documents" },
-            { name: "Result Views", href: "/admin/exams-records/results" },
-            { name: "Result Processing (Batches)", href: "/admin/result-module" },
-            { name: "Result Module - Courses", href: "/admin/result-module/courses" },
-            { name: "Result Module - Students", href: "/admin/result-module/students" },
-            { name: "Transcript Requests", href: "/admin/result-module/requests" },
-            { name: "Grading Scales", href: "/admin/result-module/scales" },
-            { name: "Result Module Guide", href: "/admin/result-module/guide" },
-            { name: "Academics Guide", href: "/admin/academics/guide" },
-            { name: "Quality Assurance", href: "/admin/quality-assurance" },
-        ]
-    },
-    {
-        name: "Office of the Registrar",
-        icon: Award,
-        subItems: [
-            { name: "Registrar Dashboard", href: "/admin/registrar" },
-            { name: "All Students", href: "/admin/students" },
-            { name: "Matriculation Administration", href: "/admin/registrar/matriculation" },
-            { name: "Medical Records", href: "/admin/health/medical-records" },
-            { name: "Placement Corrections", href: "/admin/students/placement" },
-            { name: "Incomplete Admissions", href: "/admin/students/orphans" },
-            { name: "Graduation & Clearance", href: "/admin/registrar/clearance" },
-            { name: "Senate & Conduct", href: "/admin/registrar/conduct" },
-            { name: "Grievances & Appeals", href: "/admin/registrar/grievances" },
-            { name: "Alumni Transition", href: "/admin/registrar/alumni" },
-            { name: "Exams & Records", href: "/admin/exams-records" },
-            { name: "Registrar Guide", href: "/admin/registrar/guide" },
-        ]
-    },
-    {
-        name: "LMS & E-Learning",
-        icon: BookOpen,
-        module: "lms", // Assuming LMS is part of this or separate
-        subItems: [
-            { name: "Add/Drop Approvals", href: "/admin/students/add-drop" },
-            { name: "Registration Approvals", href: "/admin/courses/approvals" },
-            { name: "CBT Assessments", href: "/admin/cbt" },
-            { name: "CBT Guide", href: "/admin/cbt/guide" },
-            { name: "ITS Classroom Mode", href: "/admin/its/classroom", module: "its" },
-            { name: "ITS Offline Sync", href: "/admin/its/sync", module: "its" },
-            { name: "AI Grading Settings", href: "/admin/settings/ai", module: "its" },
-            { name: "Leaderboard Metrics", href: "/admin/settings/leaderboard", module: "gamification" },
-        ]
-    },
-    {
-        name: "Finance & Accounting",
-        icon: Landmark,
-        module: "finance",
-        subItems: [
-            { name: "Accounting Dashboard", href: "/admin/accounting" },
-            { name: "Chart of Accounts", href: "/admin/accounting/coa" },
-            { name: "General Ledger", href: "/admin/accounting/ledger" },
-            { name: "Trial Balance", href: "/admin/accounting/trial-balance" },
-            { name: "Income Statement", href: "/admin/accounting/income" },
-            { name: "Balance Sheet", href: "/admin/accounting/balance-sheet" },
-            { name: "Audit & Fraud Alerts", href: "/admin/accounting/fraud" },
+            { name: "Grading Scales", href: "/admin/settings/grading" },
         ]
     },
     {
@@ -271,345 +121,52 @@ const adminMenuItems: MenuItem[] = [
         icon: Wallet,
         subItems: [
             { name: "K-12 Bursary Hub (All Branches)", href: "/admin/k12/bursary" },
-            { name: "Bursar Dashboard", href: "/admin/bursary" },
-            { name: "Fee Structures", href: "/admin/bursary/fees" },
-            { name: "Admission Templates & Fees", href: "/admin/admission/forms" },
-            { name: "Fee Allocations", href: "/admin/bursary/allocations" },
-            { name: "Discounts", href: "/admin/bursary/discounts" },
-            { name: "Expenditure Requests", href: "/admin/bursary/expenditure" },
-            { name: "External Inflows", href: "/admin/bursary/inflows" },
-            { name: "Admission Payments", href: "/admin/bursary/admission-payments" },
-            { name: "Exam Clearance", href: "/admin/bursary/clearance" },
-            { name: "Document Pricing Settings", href: "/admin/bursary/documents" },
-            { name: "Scholarships & Trusts", href: "/admin/bursary/scholarships" },
-            { name: "Bank Reconciliation", href: "/admin/bursary/reconciliation" },
-            { name: "NELFUND Administration", href: "/admin/bursary/nelfund" },
-            { name: "All Transactions", href: "/admin/bursary/transactions" },
-            { name: "School Bills", href: "/admin/bursary/bills" },
-            { name: "Refund Management", href: "/admin/bursary/refunds" },
-            { name: "Successful Payments", href: "/admin/bursary/successful-payments" },
             { name: "Verify Receipt", href: "/verify/receipt" },
-            { name: "Platform Subscriptions", href: "/admin/bursary/developer-subscriptions" },
-            { name: "Financial Reports", href: "/admin/bursary/reports" },
-            { name: "Bursary Settings", href: "/admin/bursary/settings" },
-            { name: "Bursary Guide", href: "/admin/bursary/guide" },
         ]
     },
+    { name: "E-Attendance (QR)", icon: ClipboardList, href: "/admin/e-attendance" },
+    { name: "CBT & Quizzes", icon: BrainCircuit, href: "/admin/cbt" },
+    { name: "Admissions", icon: UserCheck, href: "/admin/admission" },
+    { name: "Staff & HR", icon: User, href: "/admin/hr" },
     {
-        name: "Accounting & Reports",
-        icon: Landmark,
-        subItems: [
-            { name: "Accounting Dashboard", href: "/admin/accounting" },
-            { name: "Chart of Accounts", href: "/admin/accounting/coa" },
-            { name: "General Ledger", href: "/admin/accounting/ledger" },
-            { name: "Profit & Loss", href: "/admin/accounting/reports/pnl" },
-            { name: "Balance Sheet", href: "/admin/accounting/reports/balance-sheet" },
-            { name: "Fixed Assets", href: "/admin/accounting/assets" },
-            { name: "Forecasting", href: "/admin/accounting/forecasting" },
-            { name: "Fraud Sentinel", href: "/admin/accounting/fraud" },
-            { name: "System Seeder", href: "/admin/accounting/seed" },
-        ]
-    },
-    {
-        name: "Analytics & Reports",
-        icon: Activity,
-        subItems: [
-            { name: "Analytics Dashboard", href: "/admin/analytics" },
-            { name: "Course Usage", href: "/admin/analytics/course-usage" },
-            { name: "Student Participation", href: "/admin/analytics/participation" },
-            { name: "Activity & Audit Logs", href: "/admin/security/audit" },
-            { name: "Data Hub (Import/Export)", href: "/admin/data" },
-        ]
-    },
-    {
-        name: "Human Resources",
-        icon: User,
-        module: "hr",
-        subItems: [
-            { name: "Staff Directory", href: "/admin/hr" },
-            { name: "Leave Management", href: "/admin/hr/leave" },
-            { name: "Payroll Processing", href: "/admin/hr/payroll" },
-            { name: "Recruitment (ATS)", href: "/admin/hr/recruitment" },
-            { name: "Performance (KPI)", href: "/admin/hr/performance" },
-            { name: "Salary Structures", href: "/admin/hr/salary-structures" },
-            { name: "ID Card Registry", href: "/admin/hr/id-cards" },
-            { name: "ID Card Governance", href: "/admin/hr/id-card-settings" },
-            { name: "Relations & Learning", href: "/admin/hr/relations" },
-            { name: "HR Settings", href: "/admin/hr/settings" },
-        ]
-    },
-    {
-        name: "Admission Management",
-        icon: UserCheck,
-        module: "admission",
-        subItems: [
-            { name: "Admission Dashboard", href: "/admin/admission" },
-            { name: "Form Builder", href: "/admin/admission/forms" },
-            { name: "Admission Letters", href: "/admin/admission/letters" },
-            { name: "Applications (V2)", href: "/admin/admission/v2" },
-            { name: "Leads (Prospects)", href: "/admin/admission/leads" },
-            { name: "Screening & Scoring", href: "/admin/admission/screening" },
-            { name: "Scoring Models", href: "/admin/admission/scoring" },
-            { name: "Interviews", href: "/admin/admission/interviews" },
-            { name: "Waitlist", href: "/admin/admission/waitlist" },
-            { name: "Admission Register", href: "/admin/admission/register" },
-            { name: "Registration Runner", href: "/admin/admission/registration-runner" },
-            { name: "Candidate Validation", href: "/admin/admission/validation" },
-            { name: "Programme Requirements", href: "/admin/admission/validation/requirements" },
-            { name: "Admission Payments", href: "/admin/admission/payments" },
-            { name: "Faculties", href: "/admin/faculties" },
-            { name: "Departments", href: "/admin/departments" },
-            { name: "Programmes", href: "/admin/programmes" },
-
-            { name: "Intake Analytics", href: "/admin/admission/reports" },
-            { name: "All Students", href: "/admin/students" },
-            { name: "Placement Corrections", href: "/admin/students/placement" },
-            { name: "Incomplete Admissions", href: "/admin/students/orphans" },
-            { name: "Admission Settings", href: "/admin/admission/settings" },
-            { name: "Admission Guide", href: "/admin/admission/guide" },
-        ]
-    },
-    {
-        name: "Marketing & CRM",
-        icon: TrendingUp,
-        module: "crm",
-        subItems: [
-            { name: "Leads Dashboard", href: "/admin/crm" },
-            { name: "Campaign Tracking", href: "/admin/crm/campaigns" },
-            { name: "Marketing Analytics", href: "/admin/crm/analytics" },
-        ]
-    },
-    {
-        name: "Student Management",
-        icon: User,
-        subItems: [
-            { name: "All Students", href: "/admin/students" },
-            { name: "Medical Records", href: "/admin/health/medical-records" },
-            { name: "Placement Corrections", href: "/admin/students/placement" },
-            { name: "Records Mobility", href: "/admin/students/transfer" },
-            { name: "Incomplete Admissions", href: "/admin/students/orphans" },
-            { name: "Record Resolutions", href: "/admin/student-resolutions" },
-        ]
-    },
-    {
-        name: "Identity & Access",
+        name: "Users & Access",
         icon: Shield,
         subItems: [
             { name: "User Manager", href: "/admin/users" },
-            { name: "Cohort Groups", href: "/admin/cohorts" },
-            { name: "Identity Center", href: "/admin/identity" },
-            { name: "ICT Print Queue", href: "/admin/ict/print-queue" },
-            { name: "ID Card Print Guide", href: "/admin/ict/guide" },
-            { name: "Photo Capture", href: "/admin/ict/photo-capture" },
-            { name: "Course Reg Print", href: "/admin/ict/course-registrations" },
-            { name: "Edit Student Courses", href: "/admin/registration/manage" },
-            { name: "Reg Timeline & Controls", href: "/admin/registration/controls" },
-            { name: "RBAC Settings", href: "/admin/rbac" },
-            { name: "Portal Management", href: "/admin/settings/portal" },
-        ]
-    },
-    { name: "Public Job Board", icon: Briefcase, href: "/jobs" },
-    { name: "Academic Calendar", icon: Calendar, href: "/admin/calendar" },
-    { name: "Performance Analytics", icon: PieChart, href: "/admin/analytics" },
-    {
-        name: "Attendance",
-        icon: ClipboardList,
-        module: "attendance",
-        subItems: [
-            { name: "Scanner", href: "/admin/attendance" },
-            { name: "Reports & Analysis", href: "/admin/attendance/reports" },
-            { name: "Attendance Settings", href: "/admin/attendance/settings" },
-        ]
-    },
-    { name: "Medical Records", icon: Stethoscope, href: "/admin/health/medical-records" },
-    {
-        name: "Health & Medical",
-        icon: Stethoscope,
-        subItems: [
-            { name: "Medical Records", href: "/admin/health/medical-records" },
-            { name: "Health Dashboard", href: "/admin/health" },
-        ]
-    },
-    {
-        name: "Student Promotion",
-        icon: ArrowUpCircle,
-        subItems: [
-            { name: "Promotion", href: "/admin/promotion" },
-            { name: "Criteria Setup", href: "/admin/promotion/criteria" },
-            { name: "HOD Reports", href: "/admin/promotion/reports" },
-        ]
-    },
-    {
-        name: "Communication",
-        icon: Megaphone,
-        module: "communications",
-        subItems: [
-            { name: "Broadcast Communications", href: "/admin/communications/broadcasts" },
-            { name: "Broadcast Center", href: "/admin/announcements" },
-            { name: "Global Forums", href: "/forums" },
-            { name: "Direct Messages", href: "/communications" },
-        ]
-    },
-    { name: "Registration Concessions", icon: ShieldAlert, href: "/admin/registration/concessions" },
-    {
-        name: "Security",
-        icon: Shield,
-        module: "security",
-        subItems: [
-            { name: "Security Dashboard", href: "/admin/security" },
+            { name: "RBAC Permissions", href: "/admin/rbac" },
             { name: "Password Reset Centre", href: "/admin/security/password-reset" },
             { name: "Audit Logs", href: "/admin/security/audit" },
-            { name: "Exam Security", href: "/admin/security/exams" },
-            { name: "GDPR Tools", href: "/admin/security/gdpr" },
-        ]
-    },
-    { name: "SIWES Management", icon: Briefcase, href: "/admin/siwes", module: "siwes" },
-    {
-        name: "CMS & Website",
-        icon: Globe,
-        module: "cms",
-        subItems: [
-            { name: "Pages Manager", href: "/admin/cms" },
-            { name: "Menu Builder", href: "/admin/cms/menus" },
-            { name: "Homepage Builder", href: "/admin/cms/homepage" },
         ]
     },
     {
-        name: "Sports & Athletics",
-        icon: Trophy,
-        module: "sports",
+        name: "Portal Settings",
+        icon: Settings,
         subItems: [
-            { name: "Sports Dashboard", href: "/admin/sports" },
-            { name: "Team Manager", href: "/admin/sports/teams" },
-            { name: "Fixtures & Results", href: "/admin/sports/fixtures" },
-            { name: "Sports Inventory", href: "/admin/sports/inventory" },
-            { name: "Sports CMS & News", href: "/admin/cms/sports" },
-        ]
-    },
-    {
-        name: "Library Management",
-        icon: BookOpen,
-        module: "library",
-        subItems: [
-            { name: "Library OPAC Hub", href: "/library" },
-            { name: "Manage Collections", href: "/admin/library" },
-            { name: "Webcam Scanner", href: "/library/scan" },
-        ]
-    },
-    {
-        name: "Inventory & Stock",
-        icon: Package,
-        module: "inventory",
-        subItems: [
-            { name: "Inventory Dashboard", href: "/admin/inventory" },
-            { name: "Stock Movement", href: "/admin/inventory/transactions" },
-            { name: "Suppliers & Vendors", href: "/admin/inventory/suppliers" },
-        ]
-    },
-    {
-        name: "Works & Maintenance",
-        icon: Wrench,
-        subItems: [
-            { name: "Works Dashboard", href: "/admin/works-maintenance" },
-            { name: "Supervisor Console", href: "/admin/maintenance-head" },
-            { name: "Report Campus Fault", href: "/maintenance-request" },
-        ]
-    },
-    {
-        name: "Helpdesk Support",
-        icon: HelpCircle,
-        subItems: [
-            { name: "Support Console", href: "/admin/support" },
-        ]
-    },
-    {
-        name: "Campus Security",
-        icon: Shield,
-        subItems: [
-            { name: "Master Analytics", href: "/admin/security-director/analytics" },
-            { name: "Visitor Management", href: "/admin/security-director/visitors" },
-            { name: "Lost & Found", href: "/admin/security-director/lost-and-found" },
-            { name: "Gate Scan & Patrols", href: "/staff/security-officer" },
+            { name: "System Settings", href: "/admin/settings" },
+            { name: "System Backup", href: "/admin/system/backup" },
         ]
     },
 ];
 
 const dvcMenuItems: MenuItem[] = [
-    { name: "DVC Dashboard", icon: LayoutDashboard, href: "/admin/dashboard" },
-    { name: "All Students", icon: UsersIcon, href: "/admin/students" },
-    { name: "Staff Directory", icon: UsersIcon, href: "/admin/hr" },
-    { name: "Registration Concessions", icon: ShieldAlert, href: "/admin/registration/concessions" },
+    { name: "Admin Dashboard", icon: LayoutDashboard, href: "/admin/dashboard" },
+    { name: "Student Management", icon: UsersIcon, href: "/admin/students" },
+    { name: "Staff & HR", icon: UsersIcon, href: "/admin/hr" },
     { name: "Profile", icon: User, href: "/profile" },
 ];
 
 const staffMenuItems: MenuItem[] = [
     { name: "Dashboard", icon: LayoutDashboard, href: "/staff/dashboard" },
     { name: "Digital C.A. Sheet", icon: Calculator, href: "/staff/ca-sheet" },
-    {
-        name: "Academics & Teaching",
-        icon: GraduationCap,
-        subItems: [
-            { name: "Digital C.A. Sheet", href: "/staff/ca-sheet" },
-            { name: "Result Grading", href: "/staff/results" },
-            { name: "Master Broadsheet", href: "/admin/k12/broadsheet" },
-            { name: "Assignments", href: "/staff/assignments" },
-            { name: "Lesson Notes", href: "/staff/courses" },
-            { name: "Weekly Timetable", href: "/staff/timetable" },
-            { name: "Class Recordings", href: "/staff/recordings" },
-        ]
-    },
-    {
-        name: "E-Learning & Feedback",
-        icon: BrainCircuit,
-        subItems: [
-            { name: "CBT Quizzes", href: "/staff/quizzes" },
-            { name: "Student Evaluations", href: "/staff/feedback" },
-        ]
-    },
-    {
-        name: "Attendance",
-        icon: ClipboardCheck,
-        subItems: [
-            { name: "Session Manager", href: "/staff/attendance" },
-            { name: "Course Attendance", href: "/staff/attendance/course" },
-            { name: "Excuse Review", href: "/staff/attendance/excuses" },
-        ]
-    },
-    {
-        name: "Financials & HR",
-        icon: Wallet,
-        subItems: [
-            { name: "My Payslips", href: "/staff/payslips" },
-            { name: "Expenditure Requests", href: "/staff/expenditure" },
-            { name: "Staff ID Card", href: "/staff/id-card" },
-            { name: "Print Tasks", href: "/staff/print-tasks" },
-        ]
-    },
-    {
-        name: "Campus & Development",
-        icon: Home,
-        subItems: [
-            { name: "Sports Coaching", href: "/staff/sports", module: "sports" },
-            { name: "Growth & Certifications", href: "/staff/growth" },
-            { name: "Library Portal", href: "/library", module: "library" },
-            { name: "Communications", href: "/communications" },
-        ]
-    },
-    {
-        name: "Works & Maintenance",
-        icon: Wrench,
-        subItems: [
-            { name: "Technician Tasks", href: "/staff/maintenance-tasks" },
-            { name: "Report General Fault", href: "/maintenance-request" },
-        ]
-    },
-    {
-        name: "Campus Security",
-        icon: Shield,
-        subItems: [
-            { name: "Security Console", href: "/staff/security-officer" },
-        ]
-    },
+    { name: "Result Grading", icon: GraduationCap, href: "/staff/results" },
+    { name: "Master Broadsheet", icon: BookOpen, href: "/admin/k12/broadsheet" },
+    { name: "Report Cards", icon: FileText, href: "/admin/k12/reports" },
+    { name: "Assignments", icon: ClipboardList, href: "/staff/assignments" },
+    { name: "Class Dossier", icon: Award, href: "/staff/class-dossier" },
+    { name: "E-Attendance (QR)", icon: ClipboardCheck, href: "/admin/e-attendance" },
+    { name: "CBT Quizzes", icon: BrainCircuit, href: "/staff/quizzes" },
+    { name: "Weekly Timetable", icon: Calendar, href: "/staff/timetable" },
+    { name: "My Payslips", icon: Wallet, href: "/staff/payslips" },
     { name: "Profile", icon: User, href: "/profile" },
 ];
 
