@@ -11,7 +11,7 @@ import {
     institutionalUnits,
     parentStudentMappings,
     parents,
-    paymentTransactions,
+    payment_transactions as paymentTransactions,
     payrollLogs,
     salaryStructures,
     scholarships,
