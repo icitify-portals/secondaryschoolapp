@@ -479,6 +479,28 @@ export async function saveCurriculumScores(payload: {
             return { success: false, error: "Authentication required" };
         }
         const editorId = parseInt(session.user.id, 10);
+        const isAdmin = await hasRole(["admin", "superadmin", "registrar", "ict_manager"]);
+        if (!isAdmin) {
+            const [staff] = await db
+                .select({ id: staffProfiles.id })
+                .from(staffProfiles)
+                .where(eq(staffProfiles.userId, editorId))
+                .limit(1);
+            if (!staff) return { success: false, error: "Staff profile not found." };
+            const [assigned] = await db
+                .select({ id: staffSubjectAssignments.id })
+                .from(staffSubjectAssignments)
+                .where(
+                    and(
+                        eq(staffSubjectAssignments.staffProfileId, staff.id),
+                        eq(staffSubjectAssignments.courseId, payload.courseId)
+                    )
+                )
+                .limit(1);
+            if (!assigned) {
+                return { success: false, error: "You can only record scores for subjects assigned to you." };
+            }
+        }
 
         const curriculumRes = await getBranchCurriculumConfig(payload.unitId);
         const curriculum =
@@ -588,6 +610,8 @@ export async function saveCurriculumScores(payload: {
                         gradePoint: item.point.toFixed(2),
                         teacherRemark: remarkJson,
                         rankClass,
+                        status: "published",
+                        isApproved: true,
                         lastEditedBy: editorId,
                         lastEditedAt: new Date(),
                     })
@@ -603,7 +627,8 @@ export async function saveCurriculumScores(payload: {
                     gradePoint: item.point.toFixed(2),
                     teacherRemark: remarkJson,
                     rankClass,
-                    status: "pending",
+                    status: "published",
+                    isApproved: true,
                     lastEditedBy: editorId,
                     lastEditedAt: new Date(),
                 });

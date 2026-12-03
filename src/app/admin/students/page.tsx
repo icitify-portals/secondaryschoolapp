@@ -5,9 +5,10 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Users, CheckCircle, Loader2, Search, FileUp, X, FileText, ShieldAlert, QrCode, Trash2, AlertTriangle, Lock, Unlock, CreditCard, Download, BookOpen } from "lucide-react";
+import { Users, CheckCircle, Loader2, Search, FileUp, X, FileText, ShieldAlert, QrCode, Trash2, AlertTriangle, Lock, Unlock, CreditCard, Download, BookOpen, UserPlus } from "lucide-react";
 import { getDepartments } from "@/actions/departments";
 import { getStudents, approveStudent, bulkImportStudents, toggleFinancialLock, togglePaymentLock, bulkTogglePaymentLock, getStudentSessionOptions, deleteStudentAccount, bulkDeleteStudentAccounts, exportStudentsAction } from "@/actions/students";
+import { createK12Student, getK12OpsBootstrap } from "@/actions/k12-school-ops";
 import { getStudentBills, initializeOnBehalfCheckoutAction, postOnBehalfDirectPayment } from "@/actions/bursary";
 import { impersonateUser } from "@/actions/impersonation";
 import { generateIdentityQRCodeAction } from "@/actions/utility-actions";
@@ -44,6 +45,23 @@ function StudentsPageContent() {
     const [unassignedCount, setUnassignedCount] = useState(0);
     const [graduationYears, setGraduationYears] = useState<number[]>([]);
     const [showImporter, setShowImporter] = useState(false);
+    const [showAddModal, setShowAddModal] = useState(false);
+    const [addUnits, setAddUnits] = useState<any[]>([]);
+    const [addGroups, setAddGroups] = useState<any[]>([]);
+    const [addingStudent, setAddingStudent] = useState(false);
+    const [newStudentForm, setNewStudentForm] = useState({
+        firstName: "",
+        lastName: "",
+        otherNames: "",
+        admissionNumber: "",
+        email: "",
+        password: "student123",
+        gender: "Male",
+        unitId: "",
+        groupId: "",
+        guardianName: "",
+        guardianPhone: "",
+    });
     const [selectedUser, setSelectedUser] = useState<any | null>(null);
 
     const [selectedStudentIds, setSelectedStudentIds] = useState<number[]>([]);
@@ -593,14 +611,84 @@ function StudentsPageContent() {
         }
     };
 
+    const handleOpenAddModal = async () => {
+        setShowAddModal(true);
+        if (addUnits.length === 0) {
+            const res = await getK12OpsBootstrap();
+            if (res.success) {
+                const units = res.units || [];
+                const groups = res.groups || [];
+                setAddUnits(units);
+                setAddGroups(groups);
+                const defaultUnitId = activeBranch?.id ? String(activeBranch.id) : (units[0]?.id ? String(units[0].id) : "");
+                const firstGroup = groups.find((g: any) => String(g.unitId) === defaultUnitId) || groups[0];
+                setNewStudentForm((prev) => ({
+                    ...prev,
+                    unitId: defaultUnitId,
+                    groupId: firstGroup?.id ? String(firstGroup.id) : "",
+                }));
+            }
+        }
+    };
+
+    const handleCreateStudent = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!newStudentForm.firstName.trim() || !newStudentForm.lastName.trim() || !newStudentForm.unitId || !newStudentForm.groupId) {
+            toast.error("First name, surname, branch, and class arm are required.");
+            return;
+        }
+        setAddingStudent(true);
+        try {
+            const res = await createK12Student({
+                firstName: newStudentForm.firstName.trim(),
+                lastName: newStudentForm.lastName.trim(),
+                otherNames: newStudentForm.otherNames.trim() || undefined,
+                admissionNumber: newStudentForm.admissionNumber.trim() || undefined,
+                email: newStudentForm.email.trim() || undefined,
+                password: newStudentForm.password.trim() || "student123",
+                gender: newStudentForm.gender,
+                unitId: Number(newStudentForm.unitId),
+                groupId: Number(newStudentForm.groupId),
+                guardianName: newStudentForm.guardianName.trim() || undefined,
+                guardianPhone: newStudentForm.guardianPhone.trim() || undefined,
+            });
+            if (res.success) {
+                toast.success(`Student added successfully! Admission No: ${(res as any).admissionNumber || newStudentForm.admissionNumber}`);
+                setShowAddModal(false);
+                setNewStudentForm((prev) => ({
+                    ...prev,
+                    firstName: "",
+                    lastName: "",
+                    otherNames: "",
+                    admissionNumber: "",
+                    email: "",
+                    guardianName: "",
+                    guardianPhone: "",
+                }));
+                fetchStudents();
+            } else {
+                toast.error(res.error || "Failed to add student.");
+            }
+        } finally {
+            setAddingStudent(false);
+        }
+    };
+
     return (
         <div className="p-8 pb-32 max-w-[1600px] w-full mx-auto space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
                 <div>
                     <h2 className="text-3xl font-bold text-slate-900 tracking-tight">Student Management</h2>
-                    <p className="text-slate-500 mt-1">Review and manage student records</p>
+                    <p className="text-slate-500 mt-1">Add, review, update, and remove student records</p>
                 </div>
                 <div className="flex flex-wrap gap-2 w-full md:w-auto items-center">
+                    <Button
+                        onClick={handleOpenAddModal}
+                        className="rounded-xl font-bold text-xs uppercase tracking-widest h-10 bg-blue-600 hover:bg-blue-700 text-white gap-2 shadow-sm"
+                    >
+                        <UserPlus className="w-4 h-4" />
+                        Add Student
+                    </Button>
                     <Link href="/admin/students/placement">
                         <Button
                             variant="outline"
@@ -1490,6 +1578,146 @@ function StudentsPageContent() {
                             </Button>
                         )}
                     </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Add New Student Modal */}
+            <Dialog open={showAddModal} onOpenChange={setShowAddModal}>
+                <DialogContent className="max-w-xl bg-white rounded-2xl">
+                    <DialogHeader>
+                        <DialogTitle className="text-lg font-black text-slate-900 flex items-center gap-2">
+                            <UserPlus className="w-5 h-5 text-blue-600" />
+                            Add New Student
+                        </DialogTitle>
+                        <DialogDescription className="text-xs text-slate-500">
+                            Create a new student account directly in the database and assign them to a school branch and class arm.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={handleCreateStudent} className="space-y-3 pt-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">First Name *</label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={newStudentForm.firstName}
+                                    onChange={(e) => setNewStudentForm((p) => ({ ...p, firstName: e.target.value }))}
+                                    placeholder="e.g. Abdullahi"
+                                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Surname *</label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={newStudentForm.lastName}
+                                    onChange={(e) => setNewStudentForm((p) => ({ ...p, lastName: e.target.value }))}
+                                    placeholder="e.g. Ibrahim"
+                                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                                />
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">School Branch *</label>
+                                <select
+                                    required
+                                    value={newStudentForm.unitId}
+                                    onChange={(e) => {
+                                        const uid = e.target.value;
+                                        const firstG = addGroups.find((g: any) => String(g.unitId) === uid);
+                                        setNewStudentForm((p) => ({ ...p, unitId: uid, groupId: firstG?.id ? String(firstG.id) : "" }));
+                                    }}
+                                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
+                                >
+                                    <option value="">-- Select Branch --</option>
+                                    {addUnits.map((u: any) => (
+                                        <option key={u.id} value={u.id}>{u.name}</option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Class Arm *</label>
+                                <select
+                                    required
+                                    value={newStudentForm.groupId}
+                                    onChange={(e) => setNewStudentForm((p) => ({ ...p, groupId: e.target.value }))}
+                                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
+                                >
+                                    <option value="">-- Select Class Arm --</option>
+                                    {addGroups
+                                        .filter((g: any) => !newStudentForm.unitId || String(g.unitId) === String(newStudentForm.unitId))
+                                        .map((g: any) => (
+                                            <option key={g.id} value={g.id}>{g.name}</option>
+                                        ))}
+                                </select>
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                                <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Admission No.</label>
+                                <input
+                                    type="text"
+                                    value={newStudentForm.admissionNumber}
+                                    onChange={(e) => setNewStudentForm((p) => ({ ...p, admissionNumber: e.target.value }))}
+                                    placeholder="Auto if blank"
+                                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Gender</label>
+                                <select
+                                    value={newStudentForm.gender}
+                                    onChange={(e) => setNewStudentForm((p) => ({ ...p, gender: e.target.value }))}
+                                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
+                                >
+                                    <option value="Male">Male</option>
+                                    <option value="Female">Female</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Default Password</label>
+                                <input
+                                    type="text"
+                                    value={newStudentForm.password}
+                                    onChange={(e) => setNewStudentForm((p) => ({ ...p, password: e.target.value }))}
+                                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                                />
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Email (optional)</label>
+                                <input
+                                    type="email"
+                                    value={newStudentForm.email}
+                                    onChange={(e) => setNewStudentForm((p) => ({ ...p, email: e.target.value }))}
+                                    placeholder="Auto-generated if blank"
+                                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Guardian Phone (optional)</label>
+                                <input
+                                    type="text"
+                                    value={newStudentForm.guardianPhone}
+                                    onChange={(e) => setNewStudentForm((p) => ({ ...p, guardianPhone: e.target.value }))}
+                                    placeholder="e.g. 080..."
+                                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                                />
+                            </div>
+                        </div>
+                        <DialogFooter className="pt-2">
+                            <Button type="button" variant="outline" onClick={() => setShowAddModal(false)} className="rounded-xl text-xs font-bold">
+                                Cancel
+                            </Button>
+                            <Button type="submit" disabled={addingStudent} className="bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold gap-1.5">
+                                {addingStudent && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                Create Student
+                            </Button>
+                        </DialogFooter>
+                    </form>
                 </DialogContent>
             </Dialog>
         </div>

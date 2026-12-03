@@ -307,6 +307,13 @@ export default async function AdminDashboardPage() {
             color: "bg-amber-600",
         },
         {
+            title: "Complaint Box",
+            desc: "Review & Reply to Teacher & Student Complaints",
+            href: "/complaints",
+            icon: AlertCircle,
+            color: "bg-rose-600",
+        },
+        {
             title: "CBT & Quizzes",
             desc: "Online Tests & Automated Grading",
             href: "/admin/cbt",

@@ -87,6 +87,7 @@ const studentMenuItems: MenuItem[] = [
     { name: "E-Attendance & QR Pass", icon: ClipboardList, href: "/student/e-attendance" },
     { name: "CBT & Quizzes", icon: BrainCircuit, href: "/student/cbt" },
     { name: "Weekly Timetable", icon: Calendar, href: "/student/timetable" },
+    { name: "Complaint Box", icon: MessageSquare, href: "/complaints" },
     { name: "Digital ID Card", icon: Shield, href: "/student/id-card" },
     { name: "Profile", icon: User, href: "/profile" },
 ];
@@ -127,6 +128,7 @@ const adminMenuItems: MenuItem[] = [
     { name: "E-Attendance (QR)", icon: ClipboardList, href: "/admin/e-attendance" },
     { name: "CBT & Quizzes", icon: BrainCircuit, href: "/admin/cbt" },
     { name: "Admissions", icon: UserCheck, href: "/admin/admission" },
+    { name: "Complaint Box", icon: MessageSquare, href: "/complaints" },
     { name: "Staff & HR", icon: User, href: "/admin/hr" },
     {
         name: "Users & Access",
@@ -166,6 +168,7 @@ const staffMenuItems: MenuItem[] = [
     { name: "E-Attendance (QR)", icon: ClipboardCheck, href: "/admin/e-attendance" },
     { name: "CBT Quizzes", icon: BrainCircuit, href: "/staff/quizzes" },
     { name: "Weekly Timetable", icon: Calendar, href: "/staff/timetable" },
+    { name: "Complaint Box", icon: MessageSquare, href: "/complaints" },
     { name: "My Payslips", icon: Wallet, href: "/staff/payslips" },
     { name: "Profile", icon: User, href: "/profile" },
 ];
