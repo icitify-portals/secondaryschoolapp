@@ -266,7 +266,7 @@ export default async function AdminDashboardPage() {
         },
         {
             title: "Students Directory",
-            desc: "Copy Usernames, QR Passes, Locks & Class Nomenclature",
+            desc: "Copy Usernames, QR Passes, Locks & Class Arms",
             href: "/admin/k12/students-directory",
             icon: Users,
             color: "bg-sky-600",

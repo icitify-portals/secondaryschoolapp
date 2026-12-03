@@ -151,7 +151,7 @@ export default function StudentsDirectoryPage() {
                                 Students Directory ({total.toLocaleString()})
                             </h1>
                             <p className="text-xs sm:text-sm text-blue-100 mt-1">
-                                Copy student login usernames in 1 click, view E-Attendance QR passes, manage access permissions, and configure Junior Arms &amp; Senior Departments.
+                                Copy student login usernames in 1 click, view E-Attendance QR passes, manage access permissions, and configure Junior &amp; Senior Class Arms.
                             </p>
                         </div>
                     </div>
@@ -161,7 +161,7 @@ export default function StudentsDirectoryPage() {
                             className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 px-3.5 py-2 text-xs sm:text-sm font-extrabold shadow-sm"
                         >
                             <Layers className="h-4 w-4" />
-                            Class Arms &amp; Senior Depts
+                            Class Arm Setup
                         </button>
                         <Link
                             href="/admin/students"
@@ -213,7 +213,7 @@ export default function StudentsDirectoryPage() {
                     }}
                     className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-slate-700"
                 >
-                    <option value="">All Class Arms / Departments</option>
+                    <option value="">All Class Arms</option>
                     {visibleGroups.map((g) => (
                         <option key={g.id} value={g.id}>
                             {g.name}
@@ -230,7 +230,7 @@ export default function StudentsDirectoryPage() {
                             <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-black uppercase tracking-wider text-slate-500">
                                 <th className="py-3 px-4">Student</th>
                                 <th className="py-3 px-4">Username (Copyable)</th>
-                                <th className="py-3 px-4">Class Arm / Dept</th>
+                                <th className="py-3 px-4">Class Arm</th>
                                 <th className="py-3 px-4">Portal Access</th>
                                 <th className="py-3 px-4 text-right">Quick Actions</th>
                             </tr>
@@ -413,10 +413,10 @@ export default function StudentsDirectoryPage() {
                         <div className="flex items-center justify-between">
                             <div>
                                 <h3 className="font-extrabold text-slate-900 text-base">
-                                    Class Arms &amp; Senior School Departments
+                                    School Class Arms Setup
                                 </h3>
                                 <p className="text-xs text-slate-500 mt-0.5">
-                                    Customize Junior arms (A, B, C / Gold, Silver) &amp; Senior departments (Science, Business, Humanities / Arts, Commercial) per school branch.
+                                    Customize Junior Class Arms (e.g. A, B, C) &amp; Senior Class Arms (e.g. Science, Commercial, Business, Humanities) per school branch.
                                 </p>
                             </div>
                             <button type="button" onClick={() => setShowNomenclature(false)} className="text-slate-400 hover:text-slate-700">
@@ -477,13 +477,13 @@ export default function StudentsDirectoryPage() {
                             </div>
                             <div className="sm:col-span-2">
                                 <label className="block text-xs font-bold text-slate-600 mb-1">
-                                    Senior School Departments (comma-separated)
+                                    Senior Class Arms (comma-separated)
                                 </label>
                                 <input
                                     type="text"
                                     value={seniorDeptsText}
                                     onChange={(e) => setSeniorDeptsText(e.target.value)}
-                                    placeholder="Science, Business, Humanities"
+                                    placeholder="Science, Commercial, Business, Humanities"
                                     className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                                 />
                             </div>
@@ -496,7 +496,7 @@ export default function StudentsDirectoryPage() {
                                 onChange={(e) => setAutoGen(e.target.checked)}
                                 className="rounded border-slate-300 text-blue-600"
                             />
-                            Auto-create any missing JSS 1–3 Arms &amp; SSS 1–3 Departments in the database
+                            Auto-create any missing Junior &amp; Senior Class Arms in the database
                         </label>
 
                         <div className="flex justify-end gap-2 pt-2">

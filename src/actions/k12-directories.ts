@@ -471,7 +471,7 @@ export async function saveBranchClassNomenclature(params: {
                             unitId: params.unitId,
                             name,
                             level: lvlOffset,
-                            description: `${unit.name} Senior Secondary — ${dept} Department`,
+                            description: `${unit.name} Senior Secondary (${dept} Class Arm)`,
                         });
                         existingNames.add(name.toLowerCase());
                         createdGroups++;
@@ -489,8 +489,8 @@ export async function saveBranchClassNomenclature(params: {
             createdGroups,
             message:
                 createdGroups > 0
-                    ? `Saved class nomenclature and generated ${createdGroups} new class arm(s) / senior department(s).`
-                    : "Saved school class arm & senior department nomenclature.",
+                    ? `Saved class arm setup and generated ${createdGroups} new class arm(s).`
+                    : "Saved school class arm setup.",
         };
     } catch (error: any) {
         return { success: false, error: error?.message || "Failed to save class nomenclature." };
