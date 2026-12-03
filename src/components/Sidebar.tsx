@@ -103,7 +103,10 @@ const adminMenuItems: MenuItem[] = [
     { name: "Admin Dashboard", icon: LayoutDashboard, href: "/admin/dashboard" },
     { name: "School Branches & Settings", icon: Award, href: "/admin/settings/units" },
     { name: "School Setup & Classes", icon: GraduationCap, href: "/admin/k12/setup" },
+    { name: "Staff & Subjects List", icon: User, href: "/admin/k12/staff-directory" },
+    { name: "Students Directory (QR & Copy)", icon: UsersIcon, href: "/admin/k12/students-directory" },
     { name: "Student Management", icon: UsersIcon, href: "/admin/students" },
+    { name: "All Users Directory", icon: Shield, href: "/admin/k12/users-hub" },
     {
         name: "Academics & Results",
         icon: BookOpen,

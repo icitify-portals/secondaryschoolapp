@@ -258,6 +258,27 @@ export default async function AdminDashboardPage() {
             color: "bg-blue-600",
         },
         {
+            title: "Staff & Subjects List",
+            desc: "All Teachers, Login IDs & Assigned Subjects",
+            href: "/admin/k12/staff-directory",
+            icon: UserCheck,
+            color: "bg-indigo-600",
+        },
+        {
+            title: "Students Directory",
+            desc: "Copy Usernames, QR Passes, Locks & Class Nomenclature",
+            href: "/admin/k12/students-directory",
+            icon: Users,
+            color: "bg-sky-600",
+        },
+        {
+            title: "All Users Hub",
+            desc: "Tabs for Teachers, Students, Admins & Others",
+            href: "/admin/k12/users-hub",
+            icon: Shield,
+            color: "bg-slate-800",
+        },
+        {
             title: "Branch Settings & Deadlines",
             desc: "Logos, Term Dates & Recording Deadlines",
             href: "/admin/settings/units",
