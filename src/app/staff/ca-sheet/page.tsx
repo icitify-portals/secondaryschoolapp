@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
 import {
@@ -89,7 +90,10 @@ const AFFECTIVE_COLS: Array<{ key: AffectiveField; label: string; max: number }>
     { key: "fieldTrip", label: "Field Trip", max: 5 },
 ];
 
-export default function TeacherCaSheetPage() {
+function TeacherCaSheetPageContent() {
+    const searchParams = useSearchParams();
+    const urlGroupId = Number(searchParams.get("groupId") || 0);
+    const urlCourseId = Number(searchParams.get("courseId") || 0);
     const { branchBranding } = useBranch();
     const [activeMode, setActiveMode] = useState<"subject" | "class_teacher">("subject");
     const [loadingCtx, setLoadingCtx] = useState(true);
@@ -103,6 +107,8 @@ export default function TeacherCaSheetPage() {
             courseName: string;
             groupId: number;
             groupName: string;
+            studentCount?: number;
+            recordedCount?: number;
         }>
     >([]);
     const [classTeacherGroups, setClassTeacherGroups] = useState<
@@ -184,8 +190,15 @@ export default function TeacherCaSheetPage() {
             if (firstCtGroup) setCtGroupId(firstCtGroup.id);
 
             if (!res.isAdmin && res.assignedPairs && res.assignedPairs.length > 0) {
-                setSelectedGroupId(res.assignedPairs[0].groupId);
-                setSelectedCourseId(res.assignedPairs[0].courseId);
+                const matchedUrlPair =
+                    urlGroupId && urlCourseId
+                        ? res.assignedPairs.find(
+                              (p: any) => p.groupId === urlGroupId && p.courseId === urlCourseId
+                          )
+                        : null;
+                const initialPair = matchedUrlPair || res.assignedPairs[0];
+                setSelectedGroupId(initialPair.groupId);
+                setSelectedCourseId(initialPair.courseId);
                 setActiveMode("subject");
             } else if (!res.isAdmin && res.classTeacherGroups && res.classTeacherGroups.length > 0) {
                 setActiveMode("class_teacher");
@@ -195,8 +208,12 @@ export default function TeacherCaSheetPage() {
             } else {
                 setShowAllPicker(true);
                 const firstSecGroup =
-                    (res.allGroups || []).find((g: any) => (g.level || 0) >= 7) || res.allGroups?.[0];
-                const firstSubj = res.allSubjects?.[0];
+                    (urlGroupId ? (res.allGroups || []).find((g: any) => g.id === urlGroupId) : null) ||
+                    (res.allGroups || []).find((g: any) => (g.level || 0) >= 7) ||
+                    res.allGroups?.[0];
+                const firstSubj =
+                    (urlCourseId ? (res.allSubjects || []).find((s: any) => s.id === urlCourseId) : null) ||
+                    res.allSubjects?.[0];
                 if (firstSecGroup) setSelectedGroupId(firstSecGroup.id);
                 if (firstSubj) setSelectedCourseId(firstSubj.id);
             }
@@ -355,6 +372,30 @@ export default function TeacherCaSheetPage() {
         setSaving(false);
         if (res.success) {
             setDirty(false);
+            const updatedRecCount = rows.filter(
+                (r) =>
+                    r.ca1 > 0 ||
+                    r.ca2 > 0 ||
+                    r.exam60 > 0 ||
+                    r.quiz > 0 ||
+                    r.practical > 0 ||
+                    r.creativity > 0 ||
+                    r.cw1 > 0 ||
+                    r.cw2 > 0 ||
+                    r.cw3 > 0 ||
+                    r.cw4 > 0 ||
+                    r.ass1 > 0 ||
+                    r.ass2 > 0 ||
+                    r.ass3 > 0 ||
+                    r.ass4 > 0
+            ).length;
+            setAssignedPairs((prev) =>
+                prev.map((p) =>
+                    p.groupId === selectedGroupId && p.courseId === selectedCourseId
+                        ? { ...p, studentCount: rows.length, recordedCount: updatedRecCount }
+                        : p
+                )
+            );
             toast.success(res.message || "C.A. Sheet saved and synced to report cards!");
         } else {
             toast.error(res.error || "Failed to save C.A. Sheet.");
@@ -648,6 +689,113 @@ export default function TeacherCaSheetPage() {
 
             {/* Live School Calendar & Recording Deadline Banner */}
             <BranchActivityBanner />
+
+            {/* Assigned Subjects Quick-Switch Strip + Live Record Statistics (e.g. 10/14, 14/14) */}
+            {!isAdmin && assignedPairs.length > 0 && activeMode === "subject" && (() => {
+                const liveRecorded = rows.filter(
+                    (r) =>
+                        r.ca1 > 0 ||
+                        r.ca2 > 0 ||
+                        r.exam60 > 0 ||
+                        r.quiz > 0 ||
+                        r.practical > 0 ||
+                        r.creativity > 0 ||
+                        r.cw1 > 0 ||
+                        r.cw2 > 0 ||
+                        r.cw3 > 0 ||
+                        r.cw4 > 0 ||
+                        r.ass1 > 0 ||
+                        r.ass2 > 0 ||
+                        r.ass3 > 0 ||
+                        r.ass4 > 0
+                ).length;
+                const liveTotal = rows.length;
+                const livePct = liveTotal > 0 ? Math.min(100, Math.round((liveRecorded / liveTotal) * 100)) : 0;
+                const liveComplete = liveTotal > 0 && liveRecorded >= liveTotal;
+
+                return (
+                    <div className="space-y-3">
+                        {/* Quick Subject Switcher */}
+                        <div className="rounded-2xl border border-blue-200 bg-white p-3.5 shadow-xs space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-xs font-extrabold uppercase tracking-wider text-blue-900 flex items-center gap-1.5">
+                                    <BookOpen className="w-3.5 h-3.5 text-blue-600" />
+                                    My Assigned Subjects ({assignedPairs.length}) — Click any subject to open its students &amp; C.A. sheet
+                                </span>
+                                {liveTotal > 0 && (
+                                    <span
+                                        className={`px-3 py-1 rounded-full text-xs font-extrabold ${
+                                            liveComplete
+                                                ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                                                : liveRecorded > 0
+                                                ? "bg-amber-100 text-amber-800 border border-amber-200"
+                                                : "bg-slate-100 text-slate-700 border border-slate-200"
+                                        }`}
+                                    >
+                                        Current Sheet: {liveRecorded}/{liveTotal} Recorded ({livePct}%){liveComplete ? " ✓" : ""}
+                                    </span>
+                                )}
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                {assignedPairs.map((pair) => {
+                                    const isActive = pair.groupId === selectedGroupId && pair.courseId === selectedCourseId;
+                                    const rec = isActive ? liveRecorded : Number(pair.recordedCount || 0);
+                                    const tot = isActive ? liveTotal : Number(pair.studentCount || 0);
+                                    const done = tot > 0 && rec >= tot;
+                                    return (
+                                        <button
+                                            key={`${pair.groupId}:${pair.courseId}`}
+                                            type="button"
+                                            onClick={() => {
+                                                setSelectedGroupId(pair.groupId);
+                                                setSelectedCourseId(pair.courseId);
+                                                setActiveMode("subject");
+                                            }}
+                                            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                                                isActive
+                                                    ? "bg-blue-600 text-white border-blue-600 shadow-sm"
+                                                    : "bg-slate-50 text-slate-700 border-slate-200 hover:border-blue-300 hover:bg-blue-50/60"
+                                            }`}
+                                        >
+                                            <span>{pair.courseName}</span>
+                                            <span className={`text-[10px] px-1.5 py-0.5 rounded font-extrabold ${isActive ? "bg-white/20 text-white" : "bg-blue-100 text-blue-800"}`}>
+                                                {pair.groupName}
+                                            </span>
+                                            <span
+                                                className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${
+                                                    done
+                                                        ? isActive
+                                                            ? "bg-emerald-400 text-slate-950"
+                                                            : "bg-emerald-100 text-emerald-800"
+                                                        : rec > 0
+                                                        ? isActive
+                                                            ? "bg-amber-300 text-slate-950"
+                                                            : "bg-amber-100 text-amber-800"
+                                                        : isActive
+                                                        ? "bg-white/20 text-white"
+                                                        : "bg-slate-200 text-slate-600"
+                                                }`}
+                                            >
+                                                {rec}/{tot}{done ? " ✓" : ""}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            {liveTotal > 0 && (
+                                <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                                    <div
+                                        className={`h-full rounded-full transition-all duration-300 ${
+                                            liveComplete ? "bg-emerald-500" : liveRecorded > 0 ? "bg-blue-600" : "bg-slate-300"
+                                        }`}
+                                        style={{ width: `${livePct}%` }}
+                                    />
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                );
+            })()}
 
             {/* ================================================================
                 MODE 1: CLASS TEACHER — ATTENDANCE & AFFECTIVE DOMAIN (30 MARKS)
@@ -1531,5 +1679,19 @@ export default function TeacherCaSheetPage() {
                 </>
             )}
         </div>
+    );
+}
+
+export default function TeacherCaSheetPage() {
+    return (
+        <Suspense
+            fallback={
+                <div className="flex items-center justify-center min-h-[60vh] text-blue-700 gap-2 font-semibold">
+                    <Loader2 className="w-5 h-5 animate-spin" /> Loading Digital C.A. Sheet...
+                </div>
+            }
+        >
+            <TeacherCaSheetPageContent />
+        </Suspense>
     );
 }

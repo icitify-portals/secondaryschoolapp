@@ -180,7 +180,7 @@ export function Sidebar({ enabledModules = {}, mobileOpen = false, onClose }: {
 }) {
     const pathname = usePathname();
     const { data: session } = useSession();
-    const { activeUnit, availableUnits, switchUnit, isK12, branchBranding } = useBranch();
+    const { activeUnit, availableUnits, canSwitchBranch, switchUnit, isK12, branchBranding } = useBranch();
     const { alias } = useAlias();
     const [openMenus, setOpenMenus] = useState<string[]>([]);
     const [branding, setBranding] = useState<any>(null);
@@ -599,27 +599,38 @@ export function Sidebar({ enabledModules = {}, mobileOpen = false, onClose }: {
                         "bg-white/5 border-white/10"
                     )}>
                         <div className="flex items-center justify-between mb-2">
-                            <label className="text-[10px] font-black uppercase tracking-widest text-slate-400">Active Branch</label>
+                            <label className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                                {canSwitchBranch ? "Active Branch" : "Assigned School Branch"}
+                            </label>
                             {activeUnit?.type && (
                                 <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300">
                                     {activeUnit.type}
                                 </span>
                             )}
                         </div>
-                        <select 
-                            value={activeUnit?.id || ""} 
-                            onChange={(e) => switchUnit(Number(e.target.value))}
-                            className={cn(
-                                "w-full text-xs font-bold rounded-lg p-2 border focus:ring-2 focus:ring-indigo-500 outline-none",
-                                "bg-slate-800 text-white border-white/10"
-                            )}
-                        >
-                            {availableUnits.map((u) => (
-                                <option key={u.unit.id} value={u.unit.id}>
-                                    {u.unit.name}{u.unit.type ? ` (${u.unit.type})` : ""}
-                                </option>
-                            ))}
-                        </select>
+                        {canSwitchBranch ? (
+                            <select 
+                                value={activeUnit?.id || ""} 
+                                onChange={(e) => switchUnit(Number(e.target.value))}
+                                className={cn(
+                                    "w-full text-xs font-bold rounded-lg p-2 border focus:ring-2 focus:ring-indigo-500 outline-none",
+                                    "bg-slate-800 text-white border-white/10"
+                                )}
+                            >
+                                {availableUnits.map((u) => (
+                                    <option key={u.unit.id} value={u.unit.id}>
+                                        {u.unit.name}{u.unit.type ? ` (${u.unit.type})` : ""}
+                                    </option>
+                                ))}
+                            </select>
+                        ) : (
+                            <div className="w-full text-xs font-bold rounded-lg p-2 border bg-slate-800/80 text-white border-white/10 flex items-center justify-between gap-2">
+                                <span className="truncate">{activeUnit?.name || "Minaret School"}</span>
+                                <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">
+                                    Assigned
+                                </span>
+                            </div>
+                        )}
                     </div>
                 </div>
             )}

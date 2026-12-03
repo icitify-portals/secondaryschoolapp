@@ -1,7 +1,8 @@
 "use server";
 
 import { db } from "@/db/db";
-import { institutionalUnits, users } from "@/db/schema";
+import { auth } from "@/auth";
+import { institutionalUnits, users, staffProfiles, students, staffSubjectAssignments, staffClassAssignments, studentGroups } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
@@ -308,5 +309,75 @@ export async function deleteInstitutionalUnit(id: number) {
         }
 
         return { success: false, error: "Branch deletion failed. System error." };
+    }
+}
+
+/**
+ * Returns whether the currently logged-in user is locked to a single assigned school branch.
+ * Admins & Bursars can switch branches; Teachers & Students are locked to their assigned branch.
+ */
+export async function getMyAssignedUnitId(): Promise<{ locked: boolean; unitId: number | null }> {
+    try {
+        const session = await auth();
+        const userId = Number((session?.user as any)?.id);
+        const role = String((session?.user as any)?.role || "").toLowerCase();
+        if (!userId) return { locked: false, unitId: null };
+
+        const multiBranchRoles = new Set([
+            "admin",
+            "superadmin",
+            "super_admin",
+            "bursar",
+            "bursary",
+            "registrar",
+            "dvc",
+            "icitify_dev",
+            "parent",
+        ]);
+        if (multiBranchRoles.has(role)) {
+            return { locked: false, unitId: null };
+        }
+
+        if (role === "student") {
+            const [stu] = await db
+                .select({ unitId: students.unitId })
+                .from(students)
+                .where(eq(students.userId, userId))
+                .limit(1);
+            return { locked: true, unitId: stu?.unitId || 1 };
+        }
+
+        // Teachers / Staff: resolve from staff_profiles.unit_id, or from their assigned class/subject group
+        const [sp] = await db
+            .select({ id: staffProfiles.id, unitId: staffProfiles.unitId })
+            .from(staffProfiles)
+            .where(eq(staffProfiles.userId, userId))
+            .limit(1);
+
+        if (sp?.unitId) {
+            return { locked: true, unitId: sp.unitId };
+        }
+
+        if (sp?.id) {
+            const [subjGrp] = await db
+                .select({ unitId: studentGroups.unitId })
+                .from(staffSubjectAssignments)
+                .innerJoin(studentGroups, eq(staffSubjectAssignments.groupId, studentGroups.id))
+                .where(eq(staffSubjectAssignments.staffProfileId, sp.id))
+                .limit(1);
+            if (subjGrp?.unitId) return { locked: true, unitId: subjGrp.unitId };
+
+            const [clsGrp] = await db
+                .select({ unitId: studentGroups.unitId })
+                .from(staffClassAssignments)
+                .innerJoin(studentGroups, eq(staffClassAssignments.groupId, studentGroups.id))
+                .where(eq(staffClassAssignments.staffProfileId, sp.id))
+                .limit(1);
+            if (clsGrp?.unitId) return { locked: true, unitId: clsGrp.unitId };
+        }
+
+        return { locked: true, unitId: 1 };
+    } catch {
+        return { locked: false, unitId: null };
     }
 }

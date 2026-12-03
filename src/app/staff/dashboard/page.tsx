@@ -386,36 +386,58 @@ export default function StaffDashboardPage() {
                                     : isBusiness
                                     ? "from-teal-500 to-emerald-600 shadow-teal-500/25"
                                     : "from-indigo-600 to-blue-700 shadow-indigo-500/25";
+                                const recorded = Number((item as any).recordedCount || 0);
+                                const totalStu = Number(item.studentCount || 0);
+                                const isComplete = totalStu > 0 && recorded >= totalStu;
+                                const pct = totalStu > 0 ? Math.min(100, Math.round((recorded / totalStu) * 100)) : 0;
                                 return (
                                     <Link
                                         key={`${item.groupId}:${item.courseId}`}
-                                        href={`/staff/ca-sheet`}
-                                        className="group rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 hover:from-white hover:to-blue-50/70 hover:border-blue-300 hover:shadow-md p-4 transition-all flex items-center justify-between gap-3"
+                                        href={`/staff/ca-sheet?groupId=${item.groupId}&courseId=${item.courseId}`}
+                                        className="group rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 hover:from-white hover:to-blue-50/70 hover:border-blue-300 hover:shadow-md p-4 transition-all flex flex-col gap-3"
                                     >
-                                        <div className="flex items-center gap-3 min-w-0">
-                                            <div
-                                                className={`w-11 h-11 rounded-xl bg-gradient-to-br ${badgeGrad} text-white flex items-center justify-center shrink-0 shadow-md transition-transform duration-200 group-hover:scale-105`}
-                                            >
-                                                <GraduationCap className="w-5 h-5" />
+                                        <div className="flex items-center justify-between gap-3">
+                                            <div className="flex items-center gap-3 min-w-0">
+                                                <div
+                                                    className={`w-11 h-11 rounded-xl bg-gradient-to-br ${badgeGrad} text-white flex items-center justify-center shrink-0 shadow-md transition-transform duration-200 group-hover:scale-105`}
+                                                >
+                                                    <GraduationCap className="w-5 h-5" />
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                                        <span className="px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 text-[11px] font-bold">
+                                                            {item.groupName}
+                                                        </span>
+                                                        <span
+                                                            className={`px-2 py-0.5 rounded-md text-[11px] font-extrabold ${
+                                                                isComplete
+                                                                    ? "bg-emerald-100 text-emerald-800"
+                                                                    : recorded > 0
+                                                                    ? "bg-amber-100 text-amber-800"
+                                                                    : "bg-slate-100 text-slate-600"
+                                                            }`}
+                                                        >
+                                                            {recorded}/{totalStu} {isComplete ? "✓ Complete" : "Recorded"}
+                                                        </span>
+                                                    </div>
+                                                    <div className="font-bold text-slate-900 text-sm mt-1 truncate group-hover:text-blue-800">
+                                                        {item.courseName}
+                                                    </div>
+                                                    <div className="text-[11px] text-slate-400 font-mono">
+                                                        {item.courseCode}
+                                                    </div>
+                                                </div>
                                             </div>
-                                            <div className="min-w-0">
-                                                <div className="flex items-center gap-2">
-                                                    <span className="px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 text-[11px] font-bold">
-                                                        {item.groupName}
-                                                    </span>
-                                                    <span className="text-[11px] font-semibold text-slate-500">
-                                                        {item.studentCount} students
-                                                    </span>
-                                                </div>
-                                                <div className="font-bold text-slate-900 text-sm mt-1 truncate group-hover:text-blue-800">
-                                                    {item.courseName}
-                                                </div>
-                                                <div className="text-[11px] text-slate-400 font-mono">
-                                                    {item.courseCode}
-                                                </div>
-                                            </div>
+                                            <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-blue-700 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                                         </div>
-                                        <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-blue-700 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                                        <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                                            <div
+                                                className={`h-full rounded-full transition-all ${
+                                                    isComplete ? "bg-emerald-500" : recorded > 0 ? "bg-blue-600" : "bg-slate-300"
+                                                }`}
+                                                style={{ width: `${pct}%` }}
+                                            />
+                                        </div>
                                     </Link>
                                 );
                             })}

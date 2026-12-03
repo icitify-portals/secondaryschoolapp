@@ -165,6 +165,8 @@ export async function getTeacherCaSheetContext() {
             groupId: number;
             groupName: string;
             level: number | null;
+            studentCount: number;
+            recordedCount: number;
         }> = [];
 
         let classTeacherGroups: Array<{
@@ -175,7 +177,7 @@ export async function getTeacherCaSheetContext() {
         }> = [];
 
         if (staffProf && !isAdmin) {
-            // 1. Subject Teacher assignments (STRICTLY assigned pairs only)
+            // 1. Subject Teacher assignments (STRICTLY assigned pairs only, scoped to teacher's assigned branch if set)
             const rows = await db
                 .select({
                     courseId: courses.id,
@@ -184,6 +186,7 @@ export async function getTeacherCaSheetContext() {
                     groupId: studentGroups.id,
                     groupName: studentGroups.name,
                     level: studentGroups.level,
+                    unitId: studentGroups.unitId,
                 })
                 .from(staffSubjectAssignments)
                 .innerJoin(courses, eq(staffSubjectAssignments.courseId, courses.id))
@@ -192,11 +195,57 @@ export async function getTeacherCaSheetContext() {
                 .orderBy(asc(studentGroups.level), asc(studentGroups.name), asc(courses.name));
 
             const seenPairs = new Set<string>();
-            for (const r of rows) {
+            const filteredRows = staffProf.unitId
+                ? rows.filter((r) => !r.unitId || r.unitId === staffProf.unitId)
+                : rows;
+
+            // Compute student counts & recorded C.A. counts per (groupId, courseId)
+            const gIds = Array.from(new Set(filteredRows.map((r) => r.groupId)));
+            const stuCountMap = new Map<number, number>();
+            const recCountMap = new Map<string, number>();
+            const activeSessId = currentSession?.id || 6;
+
+            if (gIds.length > 0) {
+                const stuCounts = await db
+                    .select({ groupId: students.groupId, cnt: sql<number>`COUNT(*)` })
+                    .from(students)
+                    .where(and(inArray(students.groupId, gIds), isNull(students.deletedAt)))
+                    .groupBy(students.groupId);
+                for (const sc of stuCounts) {
+                    if (sc.groupId) stuCountMap.set(sc.groupId, Number(sc.cnt || 0));
+                }
+
+                try {
+                    const [recRows]: any = await db.execute(sql`
+                        SELECT group_id, course_id, COUNT(DISTINCT student_id) AS rec_cnt
+                        FROM ca_sheet_entries
+                        WHERE session_id = ${activeSessId}
+                          AND term = 1
+                          AND (total_100 > 0 OR ca1 > 0 OR ca2 > 0 OR exam_60 > 0 OR activity_total > 0)
+                        GROUP BY group_id, course_id
+                    `);
+                    for (const rr of (recRows as any[]) || []) {
+                        recCountMap.set(`${rr.group_id}:${rr.course_id}`, Number(rr.rec_cnt || 0));
+                    }
+                } catch {
+                    // non-blocking
+                }
+            }
+
+            for (const r of filteredRows) {
                 const k = `${r.groupId}:${r.courseId}`;
                 if (!seenPairs.has(k)) {
                     seenPairs.add(k);
-                    assignedPairs.push(r);
+                    assignedPairs.push({
+                        courseId: r.courseId,
+                        courseCode: r.courseCode,
+                        courseName: r.courseName,
+                        groupId: r.groupId,
+                        groupName: r.groupName,
+                        level: r.level,
+                        studentCount: stuCountMap.get(r.groupId) || 0,
+                        recordedCount: recCountMap.get(k) || 0,
+                    });
                 }
             }
 

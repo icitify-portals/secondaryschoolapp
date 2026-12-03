@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
-import { getInstitutionalUnits } from "@/actions/institutional_units";
+import { getInstitutionalUnits, getMyAssignedUnitId } from "@/actions/institutional_units";
 import type { SchoolSection } from "@/lib/levels";
 
 interface AliasConfig {
@@ -72,6 +72,7 @@ export interface BranchEnvironmentSettings {
 interface BranchContextType {
     activeUnit: any | null;
     availableUnits: any[];
+    canSwitchBranch: boolean;
     switchUnit: (unitId: number) => void;
     aliases: AliasConfig;
     branchBranding: BranchBranding;
@@ -116,6 +117,7 @@ export function BranchProvider({ children, initialUnitId }: { children: React.Re
     const { data: session } = useSession();
     const [activeUnit, setActiveUnit] = useState<any | null>(null);
     const [availableUnits, setAvailableUnits] = useState<any[]>([]);
+    const [canSwitchBranch, setCanSwitchBranch] = useState<boolean>(false);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
@@ -126,9 +128,29 @@ export function BranchProvider({ children, initialUnitId }: { children: React.Re
 
     const fetchUnits = async () => {
         setLoading(true);
-        const allUnits = await getInstitutionalUnits();
+        const [allUnits, assignment] = await Promise.all([
+            getInstitutionalUnits(),
+            getMyAssignedUnitId(),
+        ]);
         const activeOnly = allUnits.filter((u: any) => u.unit?.isActive !== false);
         const units = activeOnly.length > 0 ? activeOnly : allUnits;
+
+        if (assignment.locked && assignment.unitId) {
+            const lockedUnit = units.find((u: any) => u.unit.id === assignment.unitId) || units[0];
+            setCanSwitchBranch(false);
+            setAvailableUnits(lockedUnit ? [lockedUnit] : []);
+            if (lockedUnit) {
+                setActiveUnit(lockedUnit.unit);
+                if (typeof window !== "undefined") {
+                    localStorage.setItem("activeUnitId", lockedUnit.unit.id.toString());
+                }
+                document.cookie = `activeUnitId=${lockedUnit.unit.id}; path=/; max-age=31536000`;
+            }
+            setLoading(false);
+            return;
+        }
+
+        setCanSwitchBranch(true);
         setAvailableUnits(units);
 
         // Default to saved unit from server/localStorage, or first active branch
@@ -143,6 +165,7 @@ export function BranchProvider({ children, initialUnitId }: { children: React.Re
     };
 
     const switchUnit = (unitId: number) => {
+        if (!canSwitchBranch) return;
         const unit = availableUnits.find((u: any) => u.unit.id === unitId);
         if (unit) {
             setActiveUnit(unit.unit);
@@ -238,6 +261,7 @@ export function BranchProvider({ children, initialUnitId }: { children: React.Re
             value={{
                 activeUnit,
                 availableUnits,
+                canSwitchBranch,
                 switchUnit,
                 aliases,
                 branchBranding,

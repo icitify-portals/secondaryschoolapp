@@ -52,6 +52,7 @@ export async function getMinaretTeacherDashboard() {
             groupName: string;
             level: number | null;
             studentCount: number;
+            recordedCount: number;
         }> = [];
 
         let classTeacherArms: Array<{
@@ -132,9 +133,34 @@ export async function getMinaretTeacherDashboard() {
                 }
             }
 
+            const recordedByPair = new Map<string, number>();
+            const activeSessId = currentSession?.id || 6;
+            const activeTermNum = Number(currentSession?.currentSemester || 1) || 1;
+            if (allGroupIds.length > 0 && dedupSubj.length > 0) {
+                try {
+                    const [recRows]: any = await db.execute(sql`
+                        SELECT
+                            group_id,
+                            course_id,
+                            COUNT(DISTINCT student_id) AS rec_cnt
+                        FROM ca_sheet_entries
+                        WHERE session_id = ${activeSessId}
+                          AND term = ${activeTermNum}
+                          AND (total_100 > 0 OR ca1 > 0 OR ca2 > 0 OR exam_60 > 0 OR activity_total > 0)
+                        GROUP BY group_id, course_id
+                    `);
+                    for (const rr of (recRows as any[]) || []) {
+                        recordedByPair.set(`${rr.group_id}:${rr.course_id}`, Number(rr.rec_cnt || 0));
+                    }
+                } catch {
+                    // non-blocking if table not yet populated
+                }
+            }
+
             subjectAssignments = dedupSubj.map((s) => ({
                 ...s,
                 studentCount: countByGroup.get(s.groupId) || 0,
+                recordedCount: recordedByPair.get(`${s.groupId}:${s.courseId}`) || 0,
             }));
 
             classTeacherArms = dedupClasses.map((c) => ({
