@@ -142,6 +142,19 @@ export const authConfig = {
             const isBursar = userRole === 'bursar' || userRole === 'bursary' || userRoles.includes('bursar') || userRoles.includes('Bursar');
             const isIctManager = userRole === 'ict_manager' || userRole === 'ictmanager' || userRoles.includes('ICT Manager') || userRoles.includes('ict_manager') || userRoles.includes('ict manager');
 
+            // Strict Student Isolation: students can ONLY access student-related modules (never /admin, /staff, /super-admin, /bursar, /parent)
+            if (userRole === 'student' || userRole === 'applicant' || userRole === 'fresher') {
+                if (
+                    nextUrl.pathname.startsWith("/admin") ||
+                    nextUrl.pathname.startsWith("/staff") ||
+                    nextUrl.pathname.startsWith("/super-admin") ||
+                    nextUrl.pathname.startsWith("/bursar") ||
+                    nextUrl.pathname.startsWith("/parent")
+                ) {
+                    return Response.redirect(new URL("/dashboard", nextUrl));
+                }
+            }
+
             if (isAdminPage) {
                 if (userRole === 'admin' || userRole === 'superadmin' || userRole === 'dvc' || userRole === 'icitify_dev' || isRegistrar || isIctManager) return true;
 

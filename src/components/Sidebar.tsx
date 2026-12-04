@@ -111,6 +111,8 @@ const adminMenuItems: MenuItem[] = [
         name: "Academics & Results",
         icon: BookOpen,
         subItems: [
+            { name: "Edit Result", href: "/admin/k12/edit-result" },
+            { name: "View Result", href: "/admin/k12/view-result" },
             { name: "Digital C.A. Sheet", href: "/staff/ca-sheet" },
             { name: "Master Broadsheet", href: "/admin/k12/broadsheet" },
             { name: "Report Cards & Dossiers", href: "/admin/k12/reports" },

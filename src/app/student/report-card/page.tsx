@@ -1,236 +1,208 @@
+"use client";
 
-import { getK12ReportData } from "@/actions/results";
-import { db } from "@/db/db";
-import { academicSessions, students, institutionalUnits } from "@/db/schema";
-import { auth } from "@/auth";
-import { eq } from "drizzle-orm";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Printer, Download, School, User, CalendarDays, BarChart3 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { redirect } from "next/navigation";
+import { useState, useEffect, useCallback } from "react";
+import { toast } from "sonner";
+import { Download, Printer, Lock, FileText, RefreshCw, CheckCircle2, Clock } from "lucide-react";
+import { getMyStudentReportCard, type StudentReportSnapshot } from "@/actions/k12-result-governance";
+import { downloadSingleStudentReportPdf } from "@/lib/k12-report-card-pdf";
 
-export default async function StudentReportCardPage({ 
-    searchParams 
-}: { 
-    searchParams: { session?: string, term?: string } 
-}) {
-    const sessionToken = await auth();
-    if (!sessionToken?.user?.id) return <div>Unauthorized</div>;
+export default function StudentReportCardPage() {
+    const [loading, setLoading] = useState(true);
+    const [sessions, setSessions] = useState<Array<{ id: number; name: string }>>([]);
+    const [sessionId, setSessionId] = useState<number>(0);
+    const [term, setTerm] = useState<number>(1);
+    const [released, setReleased] = useState(false);
+    const [mode, setMode] = useState<"normal" | "converted_pdf">("normal");
+    const [message, setMessage] = useState("");
+    const [report, setReport] = useState<StudentReportSnapshot | null>(null);
 
-    const [student] = await db.select().from(students).where(eq(students.userId, parseInt(sessionToken.user.id))).limit(1);
-    if (!student) return <div>Student profile not found</div>;
-
-    // Academic tier guard: redirect tertiary students to transcript
-    if (student.unitId) {
-        const [unit] = await db.select().from(institutionalUnits).where(eq(institutionalUnits.id, student.unitId)).limit(1);
-        if (unit && unit.academicTier !== 'k12') {
-            redirect("/student/transcript");
+    const load = useCallback(async (sId?: number, t?: number) => {
+        setLoading(true);
+        try {
+            const res = await getMyStudentReportCard({
+                sessionId: sId || undefined,
+                term: t || term,
+            });
+            if (res.success) {
+                setSessions((res.sessions as any) || []);
+                if (res.sessionId) setSessionId(res.sessionId);
+                if (res.term) setTerm(res.term);
+                setReleased(Boolean(res.released));
+                setMode((res.mode as any) || "normal");
+                setMessage(res.message || "");
+                setReport((res.report as any) || null);
+            } else {
+                toast.error(res.error || "Unable to load report card.");
+            }
+        } finally {
+            setLoading(false);
         }
-    }
+    }, [term]);
 
-    const [currentSession] = await db.select().from(academicSessions).where(eq(academicSessions.isCurrent, true)).limit(1);
-    
-    const sessionId = searchParams.session ? parseInt(searchParams.session) : currentSession?.id;
-    const term = searchParams.term || "1";
-
-    if (!sessionId) return <div>No active session found</div>;
-
-    const data = await getK12ReportData(student.id, sessionId, term);
-
-    if (!data) return <div>Failed to load report data.</div>;
-
-    const averageScore = data.results.length > 0 
-        ? data.results.reduce((acc, r) => acc + parseFloat(r.totalScore || "0"), 0) / data.results.length 
-        : 0;
+    useEffect(() => {
+        load();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     return (
-        <div className="p-8 max-w-[1600px] w-full mx-auto space-y-8 print:p-0 print:m-0">
-            {/* Header Actions */}
-            <div className="flex justify-between items-center print:hidden">
+        <div className="max-w-5xl mx-auto px-3 sm:px-6 py-5 space-y-5">
+            {/* Header */}
+            <div className="rounded-2xl bg-gradient-to-r from-blue-800 via-blue-700 to-indigo-700 text-white p-5 sm:p-6 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
                 <div>
-                    <h1 className="text-3xl font-bold text-slate-900">Academic Report Card</h1>
-                    <p className="text-slate-500">View and download your terminal performance reports.</p>
+                    <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight">My Academic Report Card</h1>
+                    <p className="text-xs sm:text-sm text-blue-100 mt-1">
+                        View and download your official terminal report card once released by School Administration.
+                    </p>
                 </div>
-                <div className="flex gap-3">
-                    <Button variant="outline" className="flex items-center gap-2">
-                        <Download className="w-4 h-4" />
-                        PDF
-                    </Button>
-                    <Button onClick={() => window.print()} className="bg-indigo-600 hover:bg-indigo-700 flex items-center gap-2 shadow-lg shadow-indigo-200">
-                        <Printer className="w-4 h-4" />
-                        Print
-                    </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                    <select
+                        value={sessionId}
+                        onChange={(e) => {
+                            const nextS = Number(e.target.value);
+                            setSessionId(nextS);
+                            load(nextS, term);
+                        }}
+                        className="rounded-xl bg-white/15 border border-white/20 text-white px-3 py-2 text-xs font-bold"
+                    >
+                        {sessions.map((s) => (
+                            <option key={s.id} value={s.id} className="text-slate-900">
+                                {s.name}
+                            </option>
+                        ))}
+                    </select>
+                    <select
+                        value={term}
+                        onChange={(e) => {
+                            const nextT = Number(e.target.value);
+                            setTerm(nextT);
+                            load(sessionId, nextT);
+                        }}
+                        className="rounded-xl bg-white/15 border border-white/20 text-white px-3 py-2 text-xs font-bold"
+                    >
+                        <option value={1} className="text-slate-900">Term 1</option>
+                        <option value={2} className="text-slate-900">Term 2</option>
+                        <option value={3} className="text-slate-900">Term 3</option>
+                    </select>
+                    {released && report && (
+                        <>
+                            <button
+                                onClick={() => downloadSingleStudentReportPdf(report, mode === "converted_pdf")}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-white text-blue-900 hover:bg-blue-50 px-3.5 py-2 text-xs font-extrabold shadow-sm"
+                            >
+                                <Download className="h-4 w-4" />
+                                Download PDF
+                            </button>
+                            <button
+                                onClick={() => window.print()}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white px-3.5 py-2 text-xs font-bold"
+                            >
+                                <Printer className="h-4 w-4" />
+                                Print
+                            </button>
+                        </>
+                    )}
                 </div>
             </div>
 
-            {/* Official Report Layout */}
-            <Card className="-200 print: border-none shadow-xl rounded-[2rem] bg-white group overflow-hidden hover:shadow-2xl transition-all duration-300">
-                <CardContent className="p-12 space-y-12">
-                    {/* Institution Header */}
-                    <div className="flex justify-between items-center border-b-2 border-indigo-600 pb-8">
-                        <div className="flex items-center gap-6">
-                            <div className="w-20 h-20 bg-indigo-600 rounded-2xl flex items-center justify-center text-white shadow-xl">
-                                <School className="w-12 h-12" />
-                            </div>
-                            <div>
-                                <h2 className="text-3xl font-black text-slate-900 uppercase tracking-tighter">
-                                    {data.student?.unit || "Institutional FSS Portal"}
-                                </h2>
-                                <p className="text-indigo-600 font-bold uppercase tracking-widest text-sm">Official Progress Report</p>
-                            </div>
+            {loading ? (
+                <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
+                    Loading your report card...
+                </div>
+            ) : !released ? (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-10 text-center space-y-3">
+                    <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
+                        <Clock className="h-7 w-7" />
+                    </div>
+                    <h2 className="text-lg font-extrabold text-slate-900">Term {term} Result Not Yet Released</h2>
+                    <p className="text-sm text-slate-600 max-w-md mx-auto">
+                        {message || "Your report card is currently being finalized by School Administration and will appear here automatically once published."}
+                    </p>
+                </div>
+            ) : !report ? (
+                <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+                    No subject scores found for Term {term}.
+                </div>
+            ) : (
+                <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+                    <div className="p-5 sm:p-6 border-b border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <h2 className="text-lg sm:text-xl font-black text-blue-950 uppercase">{report.branchName}</h2>
+                            <p className="text-xs text-slate-500 font-semibold">{report.branchMotto}</p>
                         </div>
-                        <div className="text-right">
-                            <Badge className="bg-indigo-50 text-indigo-700 hover:bg-indigo-50 border-indigo-100 text-lg py-1 px-4">
-                                {data.session} - {data.term} Term
-                            </Badge>
-                        </div>
+                        <span
+                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold ${
+                                mode === "converted_pdf"
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : "bg-blue-100 text-blue-800"
+                            }`}
+                        >
+                            {mode === "converted_pdf" ? (
+                                <>
+                                    <Lock className="h-3.5 w-3.5" /> Official Locked Report Card
+                                </>
+                            ) : (
+                                <>
+                                    <CheckCircle2 className="h-3.5 w-3.5" /> Published Report Card
+                                </>
+                            )}
+                        </span>
                     </div>
 
-                    {/* Student Info Grid */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50 p-6 border border-slate-100 rounded-2xl">
-                        <div className="flex items-center gap-4">
-                            <div className="p-3 bg-white rounded-xl shadow-sm text-indigo-500">
-                                <User className="w-5 h-5" />
+                    <div className="p-5 sm:p-6 space-y-5">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                            <div className="rounded-xl bg-slate-50 p-3 border border-slate-200">
+                                <p className="text-[10px] font-bold uppercase text-slate-400">Student</p>
+                                <p className="text-sm font-extrabold text-slate-900 truncate">{report.studentName}</p>
+                                <p className="text-[11px] font-mono text-slate-500">{report.matricNumber}</p>
                             </div>
-                            <div>
-                                <p className="text-[10px] font-bold text-slate-400 uppercase">Student Name</p>
-                                <p className="font-bold text-slate-800">{data.student?.name}</p>
+                            <div className="rounded-xl bg-slate-50 p-3 border border-slate-200">
+                                <p className="text-[10px] font-bold uppercase text-slate-400">Class Arm</p>
+                                <p className="text-sm font-extrabold text-slate-900">{report.classArm}</p>
+                                <p className="text-[11px] text-slate-500">{report.sessionName} · Term {report.term}</p>
                             </div>
-                        </div>
-                        <div className="flex items-center gap-4">
-                            <div className="p-3 bg-white rounded-xl shadow-sm text-indigo-500">
-                                <CalendarDays className="w-5 h-5" />
+                            <div className="rounded-xl bg-blue-50 p-3 border border-blue-200">
+                                <p className="text-[10px] font-bold uppercase text-blue-600">Average Score</p>
+                                <p className="text-xl font-black text-blue-900">{report.averageScore.toFixed(1)}%</p>
                             </div>
-                            <div>
-                                <p className="text-[10px] font-bold text-slate-400 uppercase">Class / Level</p>
-                                <p className="font-bold text-slate-800">Grade {data.student?.level}</p>
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-4">
-                            <div className="p-3 bg-white rounded-xl shadow-sm text-indigo-500">
-                                <BarChart3 className="w-5 h-5" />
-                            </div>
-                            <div>
-                                <p className="text-[10px] font-bold text-slate-400 uppercase">Admission Number</p>
-                                <p className="font-bold text-slate-800">{data.student?.matricNumber}</p>
+                            <div className="rounded-xl bg-emerald-50 p-3 border border-emerald-200">
+                                <p className="text-[10px] font-bold uppercase text-emerald-700">Class Position</p>
+                                <p className="text-xl font-black text-emerald-900">
+                                    {report.classPosition} <span className="text-xs font-bold">/ {report.classSize}</span>
+                                </p>
                             </div>
                         </div>
-                    </div>
 
-                    {/* Academic Results Table */}
-                    <div className="space-y-4">
-                        <h3 className="text-xl font-bold text-slate-800 border-l-4 border-indigo-600 pl-4">Cognitive Assessment</h3>
-                        <div className="border border-slate-200 rounded-xl overflow-hidden">
-                            <table className="w-full text-left border-collapse">
-                                <thead className="bg-slate-50 border-b border-slate-200">
-                                    <tr>
-                                        <th className="p-4 text-xs font-bold text-slate-500 uppercase">Subject</th>
-                                        <th className="p-4 text-xs font-bold text-slate-500 uppercase text-center">CA (40)</th>
-                                        <th className="p-4 text-xs font-bold text-slate-500 uppercase text-center">Exam (60)</th>
-                                        <th className="p-4 text-xs font-bold text-slate-500 uppercase text-center">Total (100)</th>
-                                        <th className="p-4 text-xs font-bold text-slate-500 uppercase text-center">Grade</th>
-                                        <th className="p-4 text-xs font-bold text-slate-500 uppercase text-center">Rank</th>
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                                <thead>
+                                    <tr className="bg-blue-950 text-white uppercase text-[11px] font-bold">
+                                        <th className="py-2.5 px-3">Subject</th>
+                                        <th className="py-2.5 px-3 text-center">C.A. (40)</th>
+                                        <th className="py-2.5 px-3 text-center">Exam (60)</th>
+                                        <th className="py-2.5 px-3 text-center">Total (100)</th>
+                                        <th className="py-2.5 px-3 text-center">Grade</th>
+                                        <th className="py-2.5 px-3 text-center">Pos.</th>
+                                        <th className="py-2.5 px-3">Remark</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
-                                    {data.results.map((res) => (
-                                        <tr key={res.id} className="hover:bg-slate-50/50">
-                                            <td className="p-4">
-                                                <p className="font-bold text-slate-800">{res.courseName}</p>
-                                                <p className="text-[10px] text-slate-400 font-medium">{res.courseCode}</p>
-                                            </td>
-                                            <td className="p-4 text-center font-medium text-slate-600">{res.caScore}</td>
-                                            <td className="p-4 text-center font-medium text-slate-600">{res.examScore}</td>
-                                            <td className="p-4 text-center font-black text-slate-900">{res.totalScore}</td>
-                                            <td className="p-4 text-center">
-                                                <Badge className={`
-                                                    ${res.grade === 'A' ? 'bg-emerald-50 text-emerald-700' : 
-                                                      res.grade === 'B' ? 'bg-blue-50 text-blue-700' : 
-                                                      res.grade === 'F' ? 'bg-rose-50 text-rose-700' : 'bg-slate-50 text-slate-700'}
-                                                `}>
-                                                    {res.grade}
-                                                </Badge>
-                                            </td>
-                                            <td className="p-4 text-center text-xs font-bold text-indigo-600">{res.rankClass || '-'}</td>
+                                    {report.subjects.map((s) => (
+                                        <tr key={s.courseId} className="hover:bg-slate-50">
+                                            <td className="py-2.5 px-3 font-bold text-slate-900">{s.courseName}</td>
+                                            <td className="py-2.5 px-3 text-center">{s.caScore.toFixed(1)}</td>
+                                            <td className="py-2.5 px-3 text-center">{s.examScore.toFixed(1)}</td>
+                                            <td className="py-2.5 px-3 text-center font-black text-blue-800">{s.totalScore.toFixed(1)}</td>
+                                            <td className="py-2.5 px-3 text-center font-extrabold">{s.grade}</td>
+                                            <td className="py-2.5 px-3 text-center text-slate-600">{s.position}</td>
+                                            <td className="py-2.5 px-3 text-slate-600">{s.remark}</td>
                                         </tr>
                                     ))}
                                 </tbody>
                             </table>
                         </div>
                     </div>
-
-                    {/* Behavioral & Affective Grid */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
-                        <div className="space-y-4">
-                            <h3 className="text-xl font-bold text-slate-800 border-l-4 border-indigo-600 pl-4">Affective & Psychomotor Traits</h3>
-                            <div className="grid grid-cols-2 gap-4">
-                                {data.behaviors.map((b, idx) => (
-                                    <div key={idx} className="flex justify-between items-center p-3 bg-slate-50 rounded-lg">
-                                        <span className="text-xs font-bold text-slate-600 uppercase tracking-tight">{b.name}</span>
-                                        <div className="flex gap-1">
-                                            {[1, 2, 3, 4, 5].map(step => (
-                                                <div key={step} className={`w-2 h-4 rounded-sm ${step <= (b.score || 0) ? 'bg-indigo-500' : 'bg-slate-200'}`} />
-                                            ))}
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* Summary & Attendance */}
-                        <div className="space-y-6">
-                            <h3 className="text-xl font-bold text-slate-800 border-l-4 border-indigo-600 pl-4">Attendance Summary</h3>
-                            <div className="grid grid-cols-3 gap-4">
-                                <div className="p-4 border-2 border-indigo-50 rounded-2xl text-center">
-                                    <p className="text-[10px] font-bold text-slate-400 uppercase">Days Open</p>
-                                    <p className="text-2xl font-black text-indigo-600">{data.remarks?.daysOpen || '-'}</p>
-                                </div>
-                                <div className="p-4 border-2 border-emerald-50 rounded-2xl text-center">
-                                    <p className="text-[10px] font-bold text-slate-400 uppercase">Present</p>
-                                    <p className="text-2xl font-black text-emerald-600">{data.remarks?.daysPresent || '-'}</p>
-                                </div>
-                                <div className="p-4 border-2 border-rose-50 rounded-2xl text-center">
-                                    <p className="text-[10px] font-bold text-slate-400 uppercase">Absent</p>
-                                    <p className="text-2xl font-black text-rose-600">{data.remarks?.daysAbsent || '-'}</p>
-                                </div>
-                            </div>
-
-                            <div className="bg-indigo-900 rounded-2xl p-6 text-white shadow-xl shadow-indigo-100 relative overflow-hidden">
-                                <div className="relative z-10">
-                                    <p className="text-xs font-bold text-indigo-300 uppercase tracking-widest">Average Performance</p>
-                                    <h4 className="text-4xl font-black mt-2">{averageScore.toFixed(2)}%</h4>
-                                    <p className="text-xs text-indigo-200 mt-4 italic">Next Term Begins: {data.remarks?.nextTermStarts ? new Date(data.remarks.nextTermStarts).toLocaleDateString() : 'TBA'}</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Remarks Section */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-8 border-t border-slate-100">
-                        <div className="space-y-2">
-                            <p className="text-xs font-black text-slate-400 uppercase">Class Teacher's Remark</p>
-                            <p className="text-slate-700 italic leading-relaxed border-b border-slate-200 pb-4">
-                                "{data.remarks?.classTeacherComment || "No comment provided yet."}"
-                            </p>
-                            <div className="flex justify-between items-end pt-4">
-                                <div className="w-32 border-b-2 border-slate-300 h-8" />
-                                <p className="text-[10px] font-bold text-slate-400 uppercase">Signature</p>
-                            </div>
-                        </div>
-                        <div className="space-y-2">
-                            <p className="text-xs font-black text-slate-400 uppercase">Head Teacher's Remark</p>
-                            <p className="text-slate-700 italic leading-relaxed border-b border-slate-200 pb-4">
-                                "{data.remarks?.headTeacherComment || "No comment provided yet."}"
-                            </p>
-                            <div className="flex justify-between items-end pt-4">
-                                <div className="w-32 border-b-2 border-slate-300 h-8" />
-                                <p className="text-[10px] font-bold text-slate-400 uppercase">Official Stamp</p>
-                            </div>
-                        </div>
-                    </div>
-                </CardContent>
-            </Card>
+                </div>
+            )}
         </div>
     );
 }

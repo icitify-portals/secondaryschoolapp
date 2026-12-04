@@ -293,6 +293,20 @@ export default async function AdminDashboardPage() {
             color: "bg-emerald-600",
         },
         {
+            title: "Edit Result",
+            desc: "Review & Edit Subject Teacher Records Class by Class",
+            href: "/admin/k12/edit-result",
+            icon: ClipboardList,
+            color: "bg-blue-700",
+        },
+        {
+            title: "View Result (PDF)",
+            desc: "Convert to Locked PDF, Print & Toggle Student Display",
+            href: "/admin/k12/view-result",
+            icon: FileText,
+            color: "bg-emerald-700",
+        },
+        {
             title: "Master Broadsheet",
             desc: "A1–F9 Analytics, PDF/Excel & Promotions",
             href: "/admin/k12/broadsheet",

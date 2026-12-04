@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@/db/db";
+import { isClassTermLockedToPdf } from "@/actions/k12-result-governance";
 import {
     institutionalUnits,
     courses,
@@ -499,6 +500,28 @@ export async function saveCurriculumScores(payload: {
                 .limit(1);
             if (!assigned) {
                 return { success: false, error: "You can only record scores for subjects assigned to you." };
+            }
+            // Check if any student's class arm is locked in Converted-to-PDF mode
+            const firstStuId = payload.entries?.[0]?.studentId;
+            if (firstStuId) {
+                const [stuGrp] = await db
+                    .select({ groupId: students.groupId })
+                    .from(students)
+                    .where(eq(students.id, firstStuId))
+                    .limit(1);
+                if (stuGrp?.groupId) {
+                    const locked = await isClassTermLockedToPdf(
+                        stuGrp.groupId,
+                        payload.sessionId,
+                        parseInt(payload.term, 10) || 1
+                    );
+                    if (locked) {
+                        return {
+                            success: false,
+                            error: "Results for this class & term have been Converted to PDF and locked by Administration. Teacher updates are no longer accepted.",
+                        };
+                    }
+                }
             }
         }
 

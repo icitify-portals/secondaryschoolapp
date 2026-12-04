@@ -3,6 +3,7 @@
 import { auth } from "@/auth";
 import { db } from "@/db/db";
 import { notifyClassStaff } from "@/lib/notify";
+import { isClassTermLockedToPdf } from "@/actions/k12-result-governance";
 import {
     academicSessions,
     attendance,
@@ -483,6 +484,13 @@ export async function saveClassAffectiveCa(params: {
 
         const isAdmin = isAdminUser(session?.user);
         if (!isAdmin) {
+            const lockedToPdf = await isClassTermLockedToPdf(params.groupId, params.sessionId, params.term);
+            if (lockedToPdf) {
+                return {
+                    success: false,
+                    error: "Results for this class & term have been Converted to PDF and locked by Administration. Teacher updates are no longer accepted.",
+                };
+            }
             const [staffProf] = await db
                 .select({ id: staffProfiles.id })
                 .from(staffProfiles)
@@ -987,6 +995,16 @@ export async function saveCaSheetEntries(params: {
             hasRole(session?.user, "hod") ||
             hasRole(session?.user, "dean");
         if (!isAllowed) return { success: false, error: "Unauthorized" };
+
+        if (!isAdmin) {
+            const lockedToPdf = await isClassTermLockedToPdf(params.groupId, params.sessionId, params.term);
+            if (lockedToPdf) {
+                return {
+                    success: false,
+                    error: "Results for this class & term have been Converted to PDF and locked by Administration. Teacher updates are no longer accepted.",
+                };
+            }
+        }
 
         await ensureCaSheetTables();
 
