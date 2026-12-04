@@ -29,16 +29,19 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import {
+    approvePendingDirectPayment,
     assignK12Scholarship,
     createK12FeeItem,
     createK12FeeStructure,
     createK12Scholarship,
     generateK12StudentBills,
     getK12BursaryBootstrap,
+    getReceiptForBill,
     grantK12Discount,
     markPayrollPaid,
     recordBursarOfflinePayment,
     recordNonStaffPayment,
+    rejectPendingDirectPayment,
     runMonthlyStaffPayroll,
     savePaymentGatewayConfig,
     saveStaffSalaryConfig,
@@ -306,6 +309,9 @@ export default function K12BursaryCommandCenterPage() {
         if (res.success) {
             toast.success(res.message);
             setLastReceipt(res.receipt || null);
+            if (res.receipt) {
+                downloadOfficialReceiptPdf(res.receipt);
+            }
             setPayAmount("");
             setPayRef("");
             setPayNarration("");
@@ -328,7 +334,7 @@ export default function K12BursaryCommandCenterPage() {
                         Comprehensive K-12 Bursary Module
                     </h1>
                     <p className="text-xs sm:text-sm text-blue-100 mt-1 max-w-2xl">
-                        Generate bills (Individual, Class, Entire School), accept multi-gateway online payments (Paystack, Flutterwave, Remita, Monnify), record bank deposits with instant PDF receipts &amp; outstanding balances, manage Discounts, Scholarships, Staff Payroll &amp; Non-Staff expenses.
+                        Generate bills (Individual, Class, Entire School), accept multi-gateway online payments (Paystack, Flutterwave, Remita, OPay, Monnify), approve Direct Payments / Bank Transfers with automatic PDF receipt generation &amp; outstanding balances, manage Discounts, Scholarships, Staff Payroll &amp; Non-Staff expenses.
                     </p>
                 </div>
 
@@ -505,6 +511,26 @@ export default function K12BursaryCommandCenterPage() {
                                             </td>
                                             <td className="px-3 py-2.5 text-right">
                                                 <div className="inline-flex items-center gap-1.5">
+                                                    {b.amountPaid > 0 && (
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            variant="outline"
+                                                            onClick={async () => {
+                                                                const res: any = await getReceiptForBill(b.id);
+                                                                if (res.success && res.receipt) {
+                                                                    downloadOfficialReceiptPdf(res.receipt);
+                                                                    toast.success("Official PDF receipt downloaded.");
+                                                                } else {
+                                                                    toast.error(res.error || "Unable to generate receipt.");
+                                                                }
+                                                            }}
+                                                            className="h-7 px-2 text-[11px] rounded-lg border-emerald-300 text-emerald-700 hover:bg-emerald-50 gap-1"
+                                                            title="Download Official PDF Receipt"
+                                                        >
+                                                            <Printer className="w-3 h-3" /> Receipt
+                                                        </Button>
+                                                    )}
                                                     {b.balance > 0 && (
                                                         <Button
                                                             type="button"
@@ -762,6 +788,94 @@ export default function K12BursaryCommandCenterPage() {
                 TAB 3: RECORD BANK / CASH PAYMENT & OFFICIAL RECEIPT PDF
                ============================================================== */}
             {activeTab === "record_payment" && (
+                <div className="space-y-5">
+                    {(data?.pendingDirectPayments || []).length > 0 && (
+                        <Card className="rounded-2xl border-amber-300 bg-amber-50/60 shadow-sm">
+                            <CardHeader className="pb-2">
+                                <CardTitle className="text-base font-extrabold text-amber-950 flex items-center gap-2">
+                                    <CheckCircle2 className="w-5 h-5 text-amber-700" />
+                                    Pending Direct Payment / Bank Transfer Approvals ({data.pendingDirectPayments.length})
+                                </CardTitle>
+                                <CardDescription className="text-xs text-amber-900/80">
+                                    Students and parents who paid via Direct Bank Transfer appear here. Click Approve to confirm payment, update their bill, and auto-generate their official PDF receipt.
+                                </CardDescription>
+                            </CardHeader>
+                            <CardContent className="p-0 overflow-x-auto">
+                                <table className="w-full text-xs border-collapse">
+                                    <thead>
+                                        <tr className="bg-amber-900/90 text-white text-[10px] uppercase">
+                                            <th className="px-3 py-2 text-left">Payer / Reference</th>
+                                            <th className="px-3 py-2 text-left">Bank / Teller Proof</th>
+                                            <th className="px-3 py-2 text-right">Amount</th>
+                                            <th className="px-3 py-2 text-right">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-amber-200 bg-white">
+                                        {data.pendingDirectPayments.map((p: any) => (
+                                            <tr key={p.id}>
+                                                <td className="px-3 py-2.5">
+                                                    <div className="font-bold text-slate-900">{p.payerName}</div>
+                                                    <div className="text-[11px] text-slate-500 font-mono">{p.reference} · {p.createdAt}</div>
+                                                </td>
+                                                <td className="px-3 py-2.5">
+                                                    {p.proofSubmitted ? (
+                                                        <div>
+                                                            <Badge className="bg-emerald-100 text-emerald-800 text-[10px] mb-0.5">Proof Submitted</Badge>
+                                                            <div className="text-slate-700">
+                                                                {p.bankName || "Bank Transfer"} {p.tellerReference ? `· Ref: ${p.tellerReference}` : ""}
+                                                            </div>
+                                                        </div>
+                                                    ) : (
+                                                        <Badge className="bg-amber-100 text-amber-800 text-[10px]">Awaiting Proof / Desk Confirmation</Badge>
+                                                    )}
+                                                </td>
+                                                <td className="px-3 py-2.5 text-right font-extrabold text-blue-900">{fmtNaira(p.amount)}</td>
+                                                <td className="px-3 py-2.5 text-right">
+                                                    <div className="inline-flex gap-1.5">
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            onClick={async () => {
+                                                                const res: any = await approvePendingDirectPayment(p.id);
+                                                                if (res.success) {
+                                                                    toast.success(res.message);
+                                                                    if (res.receipts?.[0]) {
+                                                                        setLastReceipt(res.receipts[0]);
+                                                                        res.receipts.forEach((r: ReceiptPdfPayload) => downloadOfficialReceiptPdf(r));
+                                                                    }
+                                                                    loadData();
+                                                                } else {
+                                                                    toast.error(res.error);
+                                                                }
+                                                            }}
+                                                            className="h-7 px-2.5 text-[11px] rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                                                        >
+                                                            Approve &amp; Issue Receipt
+                                                        </Button>
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            variant="outline"
+                                                            onClick={async () => {
+                                                                const res = await rejectPendingDirectPayment(p.id, "Transfer not found in bank statement");
+                                                                if (res.success) {
+                                                                    toast.info(res.message);
+                                                                    loadData();
+                                                                } else toast.error(res.error);
+                                                            }}
+                                                            className="h-7 px-2 text-[11px] rounded-lg border-rose-300 text-rose-700 hover:bg-rose-50"
+                                                        >
+                                                            Reject
+                                                        </Button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </CardContent>
+                        </Card>
+                    )}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                     <Card className="lg:col-span-7 rounded-2xl border-blue-200 shadow-sm">
                         <CardHeader className="pb-3">
@@ -943,6 +1057,7 @@ export default function K12BursaryCommandCenterPage() {
                             )}
                         </CardContent>
                     </Card>
+                </div>
                 </div>
             )}
 
@@ -1509,30 +1624,32 @@ export default function K12BursaryCommandCenterPage() {
                                                 className="h-9 text-xs"
                                             />
                                         </div>
-                                        {(gw.provider === "remita" || gw.provider === "monnify") && (
+                                        {(gw.provider === "remita" || gw.provider === "monnify" || gw.provider === "opay") && (
                                             <div className="grid grid-cols-2 gap-2">
                                                 <Input
-                                                    placeholder={gw.provider === "remita" ? "Merchant ID" : "Contract Code"}
-                                                    value={gw.provider === "remita" ? gw.merchantId : gw.contractCode}
+                                                    placeholder={gw.provider === "monnify" ? "Contract Code" : "Merchant ID"}
+                                                    value={gw.provider === "monnify" ? gw.contractCode : gw.merchantId}
                                                     onChange={(e) =>
                                                         setGwEdits((prev) => ({
                                                             ...prev,
                                                             [gw.provider]: {
                                                                 ...prev[gw.provider],
-                                                                ...(gw.provider === "remita" ? { merchantId: e.target.value } : { contractCode: e.target.value }),
+                                                                ...(gw.provider === "monnify" ? { contractCode: e.target.value } : { merchantId: e.target.value }),
                                                             },
                                                         }))
                                                     }
                                                     className="h-9 text-xs"
                                                 />
-                                                <Input
-                                                    placeholder="Service Type ID (Remita)"
-                                                    value={gw.serviceTypeId}
-                                                    onChange={(e) =>
-                                                        setGwEdits((prev) => ({ ...prev, [gw.provider]: { ...prev[gw.provider], serviceTypeId: e.target.value } }))
-                                                    }
-                                                    className="h-9 text-xs"
-                                                />
+                                                {gw.provider === "remita" && (
+                                                    <Input
+                                                        placeholder="Service Type ID (Remita)"
+                                                        value={gw.serviceTypeId}
+                                                        onChange={(e) =>
+                                                            setGwEdits((prev) => ({ ...prev, [gw.provider]: { ...prev[gw.provider], serviceTypeId: e.target.value } }))
+                                                        }
+                                                        className="h-9 text-xs"
+                                                    />
+                                                )}
                                             </div>
                                         )}
                                     </>

@@ -61,6 +61,75 @@ function parseJsonSafe(raw: any): Record<string, any> {
     }
 }
 
+let gatewaysEnsured = false;
+async function ensureDefaultPaymentGateways() {
+    if (gatewaysEnsured) return;
+    try {
+        const existingRaw = await db.execute(sql`SELECT provider FROM bursary_payment_gateways`);
+        const existing = new Set(normRows(existingRaw).map((r) => String(r.provider || "").toLowerCase()));
+        const defaults = [
+            {
+                provider: "paystack",
+                displayName: "Paystack (Cards, Bank Transfer, USSD)",
+                isEnabled: 1,
+                mode: "test",
+                bankDetails: null,
+            },
+            {
+                provider: "flutterwave",
+                displayName: "Flutterwave (Cards, Bank, Mobile Money)",
+                isEnabled: 1,
+                mode: "test",
+                bankDetails: null,
+            },
+            {
+                provider: "remita",
+                displayName: "Remita (RRR, Bank Branch, Cards)",
+                isEnabled: 1,
+                mode: "test",
+                bankDetails: null,
+            },
+            {
+                provider: "opay",
+                displayName: "OPay (Wallet, Cards, Bank Transfer, USSD)",
+                isEnabled: 1,
+                mode: "test",
+                bankDetails: null,
+            },
+            {
+                provider: "monnify",
+                displayName: "Monnify (Virtual Accounts & Cards)",
+                isEnabled: 0,
+                mode: "test",
+                bankDetails: null,
+            },
+            {
+                provider: "bank_transfer",
+                displayName: "Direct Payment / Bank Transfer (Bursar Receipt)",
+                isEnabled: 1,
+                mode: "live",
+                bankDetails: JSON.stringify({
+                    bankName: "First Bank / Zenith Bank",
+                    accountName: "Minaret Comprehensive High School",
+                    accountNumber: "0000000000",
+                }),
+            },
+        ];
+
+        for (const gw of defaults) {
+            if (!existing.has(gw.provider)) {
+                await db.execute(sql`
+                    INSERT INTO bursary_payment_gateways (provider, display_name, is_enabled, mode, bank_details)
+                    VALUES (${gw.provider}, ${gw.displayName}, ${gw.isEnabled}, ${gw.mode}, ${gw.bankDetails})
+                `);
+            }
+        }
+        gatewaysEnsured = true;
+    } catch {
+        // Ignore if table not yet migrated
+    }
+}
+
 /* ============================================================================
  * 1. ADMIN / BURSAR BOOTSTRAP
  * ============================================================================ */
@@ -70,6 +139,8 @@ export async function getK12BursaryBootstrap(filterUnitId?: number, filterSessio
         if (!session?.user || !isBursarOrAdmin(session.user)) {
             return { success: false, error: "Unauthorized: Bursar or Admin access required." };
         }
+
+        await ensureDefaultPaymentGateways();
 
         const [units, groups, sessions, allFeeItems, allScholarships, gatewaysRaw] = await Promise.all([
             db.select().from(institutionalUnits).where(eq(institutionalUnits.isActive, true)).orderBy(asc(institutionalUnits.id)),
@@ -208,6 +279,35 @@ export async function getK12BursaryBootstrap(filterUnitId?: number, filterSessio
             LIMIT 100
         `);
 
+        // Pending Direct / Bank Transfer submissions awaiting Bursar confirmation
+        const pendingDirectRaw = await db.execute(sql`
+            SELECT pt.id, pt.transaction_reference, pt.amount, pt.payment_method, pt.payment_gateway,
+                   pt.status, pt.metadata, pt.created_at, u.name AS payer_user_name, u.email AS payer_user_email
+            FROM payment_transactions pt
+            LEFT JOIN users u ON u.id = pt.user_id
+            WHERE pt.status = 'pending'
+              AND (pt.payment_gateway = 'bank_transfer' OR pt.payment_method = 'bank_transfer')
+              AND pt.transaction_type IN ('school_fees', 'multi_ward_fees')
+            ORDER BY pt.id DESC
+            LIMIT 100
+        `);
+        const pendingDirectPayments = normRows(pendingDirectRaw).map((p) => {
+            const meta = parseJsonSafe(p.metadata);
+            return {
+                id: Number(p.id),
+                reference: p.transaction_reference,
+                amount: Number(p.amount || 0),
+                payerName: meta.senderName || meta.payerName || p.payer_user_name || "Student / Parent",
+                payerEmail: meta.payerEmail || p.payer_user_email || "",
+                bankName: meta.bankName || "",
+                tellerReference: meta.tellerReference || "",
+                narration: meta.narration || "",
+                proofSubmitted: Boolean(meta.proofSubmitted),
+                items: Array.isArray(meta.items) ? meta.items : [],
+                createdAt: p.created_at ? new Date(p.created_at).toISOString().slice(0, 16).replace("T", " ") : "",
+            };
+        });
+
         const totalBilled = round2(billsList.reduce((a, b) => a + b.totalAmount, 0));
         const totalCollected = round2(billsList.reduce((a, b) => a + b.amountPaid, 0));
         const totalOutstanding = round2(billsList.reduce((a, b) => a + b.balance, 0));
@@ -231,6 +331,7 @@ export async function getK12BursaryBootstrap(filterUnitId?: number, filterSessio
             feeItems: allFeeItems,
             feeStructures: feeStructuresList,
             bills: billsList,
+            pendingDirectPayments,
             students: studentsList,
             scholarships: allScholarships,
             discounts: normRows(discountsRaw),
@@ -772,6 +873,7 @@ async function buildReceiptPayloadForBill(billId: number, amountPaidNow: number,
     const outstandingBalance = round2(Math.max(0, netBillAmount - totalPaidToDate));
 
     return {
+        studentId: Number(b.student_id),
         schoolName: branding.name || b.branch_name || "Minaret School",
         schoolMotto: branding.motto || "",
         schoolAddress: branding.address || "",
@@ -922,10 +1024,11 @@ export async function toggleStudentFinancialLock(studentId: number, locked: bool
 
 /* ============================================================================
  * 6. MULTI-GATEWAY ONLINE PAYMENT (STUDENT & MULTI-WARD PARENT CHECKOUT)
- *    Supports Paystack, Flutterwave, Remita, Monnify & Bank Transfer
+ *    Supports Paystack, Flutterwave, Remita, OPay, Monnify & Direct Bank Transfer
  * ============================================================================ */
 export async function getActivePaymentGateways() {
     try {
+        await ensureDefaultPaymentGateways();
         const raw = await db.execute(sql`
             SELECT provider, display_name, is_enabled, mode, public_key, bank_details
             FROM bursary_payment_gateways
@@ -948,15 +1051,18 @@ export async function getActivePaymentGateways() {
 }
 
 export async function initiateMultiGatewayCheckout(params: {
-    provider: "paystack" | "flutterwave" | "remita" | "monnify" | "bank_transfer";
+    provider: "paystack" | "flutterwave" | "remita" | "opay" | "monnify" | "bank_transfer";
     items: Array<{ billId: number; amount: number }>;
     payerEmail?: string;
     payerName?: string;
+    returnPath?: string;
 }) {
     try {
         const session = await auth();
         const userId = Number((session?.user as any)?.id);
         if (!userId) return { success: false, error: "Please sign in to make a payment." };
+
+        await ensureDefaultPaymentGateways();
 
         const validItems = params.items.filter((i) => i.billId > 0 && Number(i.amount) > 0);
         if (validItems.length === 0) return { success: false, error: "Select at least one bill to pay." };
@@ -972,6 +1078,12 @@ export async function initiateMultiGatewayCheckout(params: {
             return { success: false, error: `Payment gateway "${params.provider}" is not currently enabled.` };
         }
 
+        const baseUrl = (process.env.NEXTAUTH_URL || "https://minaretschool.icitifysolution.com").replace(/\/$/, "");
+        const returnPath = params.returnPath || "/student/fees";
+        const callbackUrl = `${baseUrl}${returnPath}?ref=${encodeURIComponent(reference)}&verify=1`;
+        const payerEmail = params.payerEmail || session?.user?.email || "parent@minaretschool.local";
+        const payerName = params.payerName || session?.user?.name || "School Payer";
+
         // Save pending transaction record
         await db.insert(paymentTransactions).values({
             transactionReference: reference,
@@ -985,12 +1097,13 @@ export async function initiateMultiGatewayCheckout(params: {
             status: "pending",
             metadata: JSON.stringify({
                 items: validItems,
-                payerName: params.payerName || session?.user?.name || "",
-                payerEmail: params.payerEmail || session?.user?.email || "",
+                payerName,
+                payerEmail,
+                returnPath,
             }),
         } as any);
 
-        // Live Paystack initialization if secret key is configured
+        // 1. Live Paystack initialization
         if (params.provider === "paystack" && gw.secret_key && gw.mode === "live") {
             const resp = await fetch("https://api.paystack.co/transaction/initialize", {
                 method: "POST",
@@ -999,9 +1112,10 @@ export async function initiateMultiGatewayCheckout(params: {
                     "Content-Type": "application/json",
                 },
                 body: JSON.stringify({
-                    email: params.payerEmail || session?.user?.email || "parent@minaretschool.local",
+                    email: payerEmail,
                     amount: Math.round(totalAmount * 100),
                     reference,
+                    callback_url: callbackUrl,
                     metadata: { items: validItems },
                 }),
             });
@@ -1015,9 +1129,10 @@ export async function initiateMultiGatewayCheckout(params: {
                     totalAmount,
                 };
             }
+            return { success: false, error: data?.message || "Paystack live initialization failed." };
         }
 
-        // Live Flutterwave initialization if secret key is configured
+        // 2. Live Flutterwave initialization
         if (params.provider === "flutterwave" && gw.secret_key && gw.mode === "live") {
             const resp = await fetch("https://api.flutterwave.com/v3/payments", {
                 method: "POST",
@@ -1029,11 +1144,10 @@ export async function initiateMultiGatewayCheckout(params: {
                     tx_ref: reference,
                     amount: totalAmount,
                     currency: "NGN",
-                    customer: {
-                        email: params.payerEmail || session?.user?.email || "parent@minaretschool.local",
-                        name: params.payerName || session?.user?.name || "School Parent",
-                    },
-                    customizations: { title: "Minaret & Arafat Schools Fee Payment" },
+                    redirect_url: callbackUrl,
+                    customer: { email: payerEmail, name: payerName },
+                    payment_options: "card,banktransfer,ussd,mobilemoney",
+                    customizations: { title: "Minaret School Fee Payment" },
                 }),
             });
             const data = await resp.json();
@@ -1046,8 +1160,93 @@ export async function initiateMultiGatewayCheckout(params: {
                     totalAmount,
                 };
             }
+            return { success: false, error: data?.message || "Flutterwave live initialization failed." };
         }
 
+        // 3. Live Remita RRR initialization
+        if (params.provider === "remita" && gw.secret_key && gw.merchant_id && gw.service_type_id && gw.mode === "live") {
+            const hash = crypto
+                .createHash("sha512")
+                .update(`${gw.merchant_id}${gw.service_type_id}${reference}${totalAmount}${gw.secret_key}`)
+                .digest("hex");
+            const resp = await fetch("https://login.remita.net/remita/exapp/api/v1/send/api/echannelsvc/merchant/api/paymentinit", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `remitaConsumerKey=${gw.merchant_id},remitaConsumerToken=${hash}`,
+                },
+                body: JSON.stringify({
+                    merchantId: gw.merchant_id,
+                    serviceTypeId: gw.service_type_id,
+                    amount: totalAmount.toString(),
+                    orderId: reference,
+                    payerName,
+                    payerEmail,
+                    payerPhone: "08000000000",
+                    description: "Minaret School Fee Payment",
+                }),
+            });
+            const rawText = await resp.text();
+            let data: any = {};
+            try {
+                data = JSON.parse(rawText);
+            } catch {
+                const match = rawText.match(/jsonp\s*\(\s*(.*)\s*\)/s);
+                if (match) data = JSON.parse(match[1]);
+            }
+            const rrr = data?.RRR || data?.rrr;
+            if (rrr) {
+                await db
+                    .update(paymentTransactions)
+                    .set({ gatewayTransactionId: String(rrr) })
+                    .where(eq(paymentTransactions.transactionReference, reference));
+                return {
+                    success: true,
+                    mode: "redirect",
+                    reference,
+                    rrr,
+                    authorizationUrl: `https://login.remita.net/remita/ecomm/finalize.reg?rrr=${encodeURIComponent(rrr)}&responseurl=${encodeURIComponent(callbackUrl)}`,
+                    totalAmount,
+                };
+            }
+            return { success: false, error: data?.message || data?.status || "Remita live initialization failed." };
+        }
+
+        // 4. Live OPay Cashier initialization
+        if (params.provider === "opay" && gw.public_key && gw.merchant_id && gw.mode === "live") {
+            const resp = await fetch("https://liveapi.opaycheckout.com/api/v1/international/cashier/create", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${gw.public_key}`,
+                    MerchantId: gw.merchant_id,
+                },
+                body: JSON.stringify({
+                    country: "NG",
+                    reference,
+                    amount: { total: Math.round(totalAmount * 100), currency: "NGN" },
+                    returnUrl: callbackUrl,
+                    callbackUrl: `${baseUrl}/api/webhooks/opay`,
+                    cancelUrl: `${baseUrl}${returnPath}`,
+                    expireAt: 30,
+                    userInfo: { userEmail: payerEmail, userName: payerName },
+                    product: { name: "School Fees", description: "Minaret School Fee Invoice Payment" },
+                }),
+            });
+            const data = await resp.json();
+            if (data?.code === "00000" && data?.data?.cashierUrl) {
+                return {
+                    success: true,
+                    mode: "redirect",
+                    reference,
+                    authorizationUrl: data.data.cashierUrl,
+                    totalAmount,
+                };
+            }
+            return { success: false, error: data?.message || "OPay live initialization failed." };
+        }
+
+        // 5. Direct Payment / Bank Transfer
         if (params.provider === "bank_transfer") {
             return {
                 success: true,
@@ -1055,11 +1254,11 @@ export async function initiateMultiGatewayCheckout(params: {
                 reference,
                 totalAmount,
                 bankDetails: parseJsonSafe(gw.bank_details),
-                message: `Transfer reference ${reference} generated. Pay into the school bank account and present this reference to the Bursar for confirmation.`,
+                message: `Direct payment reference ${reference} generated. Pay into the school bank account (or at the Bursary desk) and submit your transfer proof below for automatic receipt issuance.`,
             };
         }
 
-        // Sandbox / Test Gateway Mode (allows instant end-to-end testing without live keys)
+        // 6. Test / Sandbox Gateway Mode (Paystack, Flutterwave, Remita, OPay, Monnify)
         return {
             success: true,
             mode: "sandbox",
@@ -1072,6 +1271,74 @@ export async function initiateMultiGatewayCheckout(params: {
     } catch (error: any) {
         return { success: false, error: error?.message || "Failed to initialize payment." };
     }
+}
+
+async function settleTransactionAndBuildReceipts(tx: any, issuedBy: string, channelLabel: string) {
+    const meta = parseJsonSafe(tx.metadata);
+    const items: Array<{ billId: number; amount: number }> = Array.isArray(meta.items) ? meta.items : [];
+    const payDate = new Date().toISOString().slice(0, 10);
+    const receipts: any[] = [];
+
+    for (const it of items) {
+        const [bill] = await db.select().from(studentBills).where(eq(studentBills.id, it.billId)).limit(1);
+        if (!bill) continue;
+        const amt = round2(Number(it.amount || 0));
+        const newPaid = round2(Number(bill.amountPaid || 0) + amt);
+        const netTotal = Number(bill.totalAmount || 0);
+        const newStatus = newPaid >= netTotal ? "paid" : "partial";
+
+        await db
+            .update(studentBills)
+            .set({ amountPaid: newPaid.toFixed(2), status: newStatus as any })
+            .where(eq(studentBills.id, bill.id));
+
+        if (newStatus === "paid") {
+            await db.update(students).set({ isFinanciallyLocked: false }).where(eq(students.id, bill.studentId));
+        }
+
+        const rcp = await buildReceiptPayloadForBill(bill.id, amt, {
+            receiptNumber: `${tx.transactionReference}-B${bill.id}`,
+            paymentDate: payDate,
+            channel: channelLabel,
+            gateway: String(tx.paymentGateway || "online").toUpperCase(),
+            bankName: meta.bankName || undefined,
+            reference: meta.tellerReference || tx.transactionReference,
+            narration: meta.narration || undefined,
+            issuedBy,
+        });
+        if (rcp) receipts.push(rcp);
+    }
+
+    const updatedMeta = { ...meta, receipts, settledAt: new Date().toISOString(), settledBy: issuedBy };
+    await db
+        .update(paymentTransactions)
+        .set({ status: "completed", metadata: JSON.stringify(updatedMeta) })
+        .where(eq(paymentTransactions.id, tx.id));
+
+    const settledStudentIds = receipts.map((r) => Number(r.studentId)).filter((id) => id > 0);
+    if (settledStudentIds.length > 0) {
+        await notifyStudentsAndParents({
+            studentIds: settledStudentIds,
+            title: `Payment Confirmed & Receipt Ready (${tx.transactionReference})`,
+            message: `Your fee payment of NGN ${Number(tx.amount || 0).toLocaleString()} via ${String(tx.paymentGateway || channelLabel).toUpperCase()} is confirmed. Your official PDF receipt is ready to download.`,
+            type: "success",
+            studentLink: "/student/fees",
+            parentLink: "/parent/fees",
+        });
+    }
+    await notifyUsersByRole({
+        roles: ["admin", "super_admin", "bursar"],
+        title: `Fee Payment Confirmed (${tx.transactionReference})`,
+        message: `NGN ${Number(tx.amount || 0).toLocaleString()} settled via ${String(tx.paymentGateway || channelLabel).toUpperCase()} for ${receipts.length} student bill(s).`,
+        type: "success",
+        link: "/admin/k12/bursary",
+    });
+
+    revalidatePath("/student/fees");
+    revalidatePath("/parent/fees");
+    revalidatePath("/admin/k12/bursary");
+
+    return receipts;
 }
 
 export async function confirmMultiGatewayPayment(reference: string) {
@@ -1087,77 +1354,285 @@ export async function confirmMultiGatewayPayment(reference: string) {
 
         if (!tx) return { success: false, error: "Payment reference not found." };
         if (tx.status === "completed") {
-            return { success: true, alreadySettled: true, receipts: [], message: "Payment already confirmed." };
+            const meta = parseJsonSafe(tx.metadata);
+            return {
+                success: true,
+                alreadySettled: true,
+                receipts: Array.isArray(meta.receipts) ? meta.receipts : [],
+                message: "Payment already confirmed. Receipt is ready.",
+            };
         }
 
-        const meta = parseJsonSafe(tx.metadata);
-        const items: Array<{ billId: number; amount: number }> = Array.isArray(meta.items) ? meta.items : [];
-        const payDate = new Date().toISOString().slice(0, 10);
-        const receipts: any[] = [];
-
-        for (const it of items) {
-            const [bill] = await db.select().from(studentBills).where(eq(studentBills.id, it.billId)).limit(1);
-            if (!bill) continue;
-            const amt = round2(Number(it.amount || 0));
-            const newPaid = round2(Number(bill.amountPaid || 0) + amt);
-            const netTotal = Number(bill.totalAmount || 0);
-            const newStatus = newPaid >= netTotal ? "paid" : "partial";
-
-            await db
-                .update(studentBills)
-                .set({ amountPaid: newPaid.toFixed(2), status: newStatus as any })
-                .where(eq(studentBills.id, bill.id));
-
-            if (newStatus === "paid") {
-                await db.update(students).set({ isFinanciallyLocked: false }).where(eq(students.id, bill.studentId));
+        // If gateway is in live mode, verify with live provider before settling
+        const gwRaw = await db.execute(sql`
+            SELECT * FROM bursary_payment_gateways WHERE provider = ${tx.paymentGateway} LIMIT 1
+        `);
+        const gw = normRows(gwRaw)[0];
+        if (gw && gw.mode === "live" && gw.secret_key && tx.paymentGateway === "paystack") {
+            const resp = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
+                headers: { Authorization: `Bearer ${gw.secret_key}` },
+            });
+            const data = await resp.json();
+            if (data?.data?.status !== "success") {
+                return { success: false, error: data?.message || "Paystack payment not yet verified as successful." };
             }
-
-            const rcp = await buildReceiptPayloadForBill(bill.id, amt, {
-                receiptNumber: `${reference}-B${bill.id}`,
-                paymentDate: payDate,
-                channel: "ONLINE GATEWAY",
-                gateway: String(tx.paymentGateway || "online").toUpperCase(),
-                reference,
-                issuedBy: "Online Payment Portal",
-            });
-            if (rcp) receipts.push(rcp);
+        } else if (gw && gw.mode === "live" && gw.secret_key && tx.paymentGateway === "flutterwave") {
+            const resp = await fetch(
+                `https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(reference)}`,
+                { headers: { Authorization: `Bearer ${gw.secret_key}` } }
+            );
+            const data = await resp.json();
+            if (data?.data?.status !== "successful") {
+                return { success: false, error: data?.message || "Flutterwave payment not yet verified as successful." };
+            }
         }
 
-        await db
-            .update(paymentTransactions)
-            .set({ status: "completed" })
-            .where(eq(paymentTransactions.id, tx.id));
-
-        const settledStudentIds = receipts.map((r) => Number(r.studentId)).filter((id) => id > 0);
-        if (settledStudentIds.length > 0) {
-            await notifyStudentsAndParents({
-                studentIds: settledStudentIds,
-                title: `Online Payment Confirmed (${reference})`,
-                message: `Your online fee payment via ${String(tx.paymentGateway || "Gateway").toUpperCase()} has been confirmed and your receipt is ready.`,
-                type: "success",
-                studentLink: "/student/fees",
-                parentLink: "/parent/fees",
-            });
-        }
-        await notifyUsersByRole({
-            roles: ["admin", "super_admin", "bursar"],
-            title: `Online Fee Payment Received (${reference})`,
-            message: `NGN ${Number(tx.amount || 0).toLocaleString()} settled via ${String(tx.paymentGateway || "Online").toUpperCase()} for ${receipts.length} student bill(s).`,
-            type: "success",
-            link: "/admin/k12/bursary",
-        });
-
-        revalidatePath("/student/fees");
-        revalidatePath("/parent/fees");
-        revalidatePath("/admin/k12/bursary");
+        const receipts = await settleTransactionAndBuildReceipts(
+            tx,
+            "Online Payment Portal",
+            "ONLINE GATEWAY"
+        );
 
         return {
             success: true,
             receipts,
-            message: `Payment ${reference} confirmed! Settled ${receipts.length} student bill(s).`,
+            message: `Payment ${reference} confirmed! Official receipt generated for ${receipts.length} bill(s).`,
         };
     } catch (error: any) {
         return { success: false, error: error?.message || "Payment confirmation failed." };
+    }
+}
+
+export async function submitDirectPaymentProof(params: {
+    reference: string;
+    senderName: string;
+    bankName: string;
+    tellerReference: string;
+    narration?: string;
+}) {
+    try {
+        const session = await auth();
+        const userId = Number((session?.user as any)?.id);
+        if (!userId) return { success: false, error: "Please sign in first." };
+
+        const [tx] = await db
+            .select()
+            .from(paymentTransactions)
+            .where(eq(paymentTransactions.transactionReference, params.reference))
+            .limit(1);
+
+        if (!tx) return { success: false, error: "Direct payment reference not found." };
+        if (tx.status === "completed") {
+            return { success: true, message: "This payment has already been confirmed and receipted." };
+        }
+
+        const meta = parseJsonSafe(tx.metadata);
+        const updatedMeta = {
+            ...meta,
+            proofSubmitted: true,
+            proofSubmittedAt: new Date().toISOString(),
+            senderName: params.senderName.trim() || meta.payerName || session?.user?.name || "",
+            bankName: params.bankName.trim(),
+            tellerReference: params.tellerReference.trim(),
+            narration: params.narration?.trim() || "",
+        };
+
+        await db
+            .update(paymentTransactions)
+            .set({
+                gatewayTransactionId: params.tellerReference.trim() || tx.transactionReference,
+                metadata: JSON.stringify(updatedMeta),
+            })
+            .where(eq(paymentTransactions.id, tx.id));
+
+        await notifyUsersByRole({
+            roles: ["admin", "super_admin", "bursar"],
+            title: `Direct Payment Proof Submitted (${params.reference})`,
+            message: `${updatedMeta.senderName} submitted direct transfer proof for NGN ${Number(tx.amount || 0).toLocaleString()} (Ref: ${params.tellerReference || params.reference}). Review in Bursary to confirm & auto-issue receipt.`,
+            type: "info",
+            link: "/admin/k12/bursary",
+        });
+
+        revalidatePath("/admin/k12/bursary");
+        revalidatePath("/student/fees");
+        revalidatePath("/parent/fees");
+
+        return {
+            success: true,
+            message: "Direct payment proof submitted to the Bursary. Once approved, your official receipt will appear automatically.",
+        };
+    } catch (error: any) {
+        return { success: false, error: error?.message || "Failed to submit payment proof." };
+    }
+}
+
+export async function approvePendingDirectPayment(transactionId: number) {
+    try {
+        const session = await auth();
+        if (!session?.user || !isBursarOrAdmin(session.user)) {
+            return { success: false, error: "Unauthorized: Bursar or Admin access required." };
+        }
+
+        const [tx] = await db
+            .select()
+            .from(paymentTransactions)
+            .where(eq(paymentTransactions.id, transactionId))
+            .limit(1);
+
+        if (!tx) return { success: false, error: "Transaction not found." };
+        if (tx.status === "completed") {
+            const meta = parseJsonSafe(tx.metadata);
+            return {
+                success: true,
+                receipts: Array.isArray(meta.receipts) ? meta.receipts : [],
+                message: "Transaction was already confirmed.",
+            };
+        }
+
+        const receipts = await settleTransactionAndBuildReceipts(
+            tx,
+            session.user.name || "Bursar",
+            "DIRECT BANK TRANSFER"
+        );
+
+        return {
+            success: true,
+            receipts,
+            message: `Approved direct payment ${tx.transactionReference} and generated ${receipts.length} official receipt(s)!`,
+        };
+    } catch (error: any) {
+        return { success: false, error: error?.message || "Failed to approve direct payment." };
+    }
+}
+
+export async function rejectPendingDirectPayment(transactionId: number, reason?: string) {
+    try {
+        const session = await auth();
+        if (!session?.user || !isBursarOrAdmin(session.user)) {
+            return { success: false, error: "Unauthorized: Bursar or Admin access required." };
+        }
+
+        const [tx] = await db
+            .select()
+            .from(paymentTransactions)
+            .where(eq(paymentTransactions.id, transactionId))
+            .limit(1);
+        if (!tx) return { success: false, error: "Transaction not found." };
+
+        const meta = parseJsonSafe(tx.metadata);
+        await db
+            .update(paymentTransactions)
+            .set({
+                status: "failed",
+                metadata: JSON.stringify({ ...meta, rejectionReason: reason || "Unverified transfer", rejectedAt: new Date().toISOString() }),
+            })
+            .where(eq(paymentTransactions.id, tx.id));
+
+        if (tx.userId) {
+            await notifyUsers({
+                userIds: [tx.userId],
+                title: `Direct Payment Not Verified (${tx.transactionReference})`,
+                message: `Your direct payment submission (${tx.transactionReference}) could not be verified: ${reason || "Please contact the Bursary desk with your teller/receipt."}`,
+                type: "warning",
+                link: "/student/fees",
+            });
+        }
+
+        revalidatePath("/admin/k12/bursary");
+        revalidatePath("/student/fees");
+        revalidatePath("/parent/fees");
+        return { success: true, message: "Pending direct payment marked as failed/rejected." };
+    } catch (error: any) {
+        return { success: false, error: error?.message || "Failed to reject payment." };
+    }
+}
+
+export async function getReceiptForBill(billId: number) {
+    try {
+        const session = await auth();
+        const userId = Number((session?.user as any)?.id);
+        if (!userId) return { success: false, error: "Not authenticated." };
+
+        const [bill] = await db.select().from(studentBills).where(eq(studentBills.id, billId)).limit(1);
+        if (!bill) return { success: false, error: "Bill not found." };
+
+        // Authorization: Bursar/Admin, owning student, or linked parent
+        if (!isBursarOrAdmin(session?.user)) {
+            const [stu] = await db.select({ id: students.id, userId: students.userId }).from(students).where(eq(students.id, bill.studentId)).limit(1);
+            const isOwner = stu?.userId === userId;
+            let isLinkedParent = false;
+            if (!isOwner) {
+                const pRaw = await db.execute(sql`
+                    SELECT 1 FROM parents p
+                    JOIN parent_student_mappings psm ON psm.parent_id = p.id
+                    WHERE p.user_id = ${userId} AND psm.student_id = ${bill.studentId}
+                    LIMIT 1
+                `);
+                isLinkedParent = normRows(pRaw).length > 0;
+            }
+            if (!isOwner && !isLinkedParent) return { success: false, error: "Unauthorized." };
+        }
+
+        const amountPaid = Number(bill.amountPaid || 0);
+        if (amountPaid <= 0) {
+            return { success: false, error: "No payment recorded on this bill yet." };
+        }
+
+        const receipt = await buildReceiptPayloadForBill(bill.id, amountPaid, {
+            receiptNumber: `RCP-${bill.billNumber}`,
+            paymentDate: new Date().toISOString().slice(0, 10),
+            channel: "CUMULATIVE PAYMENT RECEIPT",
+            reference: bill.billNumber || `BILL-${bill.id}`,
+            issuedBy: "Bursary Office",
+        });
+
+        return { success: true, receipt };
+    } catch (error: any) {
+        return { success: false, error: error?.message || "Failed to generate receipt." };
+    }
+}
+
+export async function getReceiptForTransaction(transactionId: number, billId?: number) {
+    try {
+        const session = await auth();
+        const userId = Number((session?.user as any)?.id);
+        if (!userId) return { success: false, error: "Not authenticated." };
+
+        const [tx] = await db
+            .select()
+            .from(paymentTransactions)
+            .where(eq(paymentTransactions.id, transactionId))
+            .limit(1);
+        if (!tx || tx.status !== "completed") {
+            return { success: false, error: "Completed payment transaction not found." };
+        }
+
+        const meta = parseJsonSafe(tx.metadata);
+        const savedReceipts: any[] = Array.isArray(meta.receipts) ? meta.receipts : [];
+        if (savedReceipts.length > 0) {
+            const match = billId
+                ? savedReceipts.find((r) => String(r.receiptNumber || "").endsWith(`-B${billId}`)) || savedReceipts[0]
+                : savedReceipts[0];
+            return { success: true, receipt: match };
+        }
+
+        const targetBillId = billId || Number(meta.billId || meta.items?.[0]?.billId || 0);
+        if (!targetBillId) return { success: false, error: "No bill linked to this transaction." };
+
+        const receipt = await buildReceiptPayloadForBill(targetBillId, Number(tx.amount || 0), {
+            receiptNumber: tx.transactionReference,
+            paymentDate: tx.createdAt ? new Date(tx.createdAt).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
+            channel: String(tx.paymentMethod || "PAYMENT").replace(/_/g, " ").toUpperCase(),
+            gateway: String(tx.paymentGateway || "").toUpperCase() || undefined,
+            bankName: meta.bankName || undefined,
+            reference: tx.gatewayTransactionId || tx.transactionReference,
+            narration: meta.narration || undefined,
+            issuedBy: meta.recordedBy || "Bursary Office",
+        });
+
+        return { success: true, receipt };
+    } catch (error: any) {
+        return { success: false, error: error?.message || "Failed to load receipt." };
     }
 }
 
@@ -1193,7 +1668,26 @@ export async function getStudentFeePortalData() {
             WHERE sb.student_id = ${stu.id}
             ORDER BY sb.id DESC
         `);
-        const bills = normRows(billsRaw).map((b) => {
+        const rawBillRows = normRows(billsRaw);
+        const billIds = rawBillRows.map((b) => Number(b.id));
+
+        const itemsByBill = new Map<number, Array<{ name: string; amount: number }>>();
+        if (billIds.length > 0) {
+            const itemsRaw = await db.execute(sql`
+                SELECT sbi.bill_id, fi.name, sbi.original_amount AS amount
+                FROM student_bill_items sbi
+                JOIN fee_items fi ON fi.id = sbi.fee_item_id
+                WHERE sbi.bill_id IN (${sql.join(billIds.map((id) => sql`${id}`), sql`, `)})
+                ORDER BY sbi.id ASC
+            `);
+            for (const row of normRows(itemsRaw)) {
+                const bid = Number(row.bill_id);
+                if (!itemsByBill.has(bid)) itemsByBill.set(bid, []);
+                itemsByBill.get(bid)!.push({ name: row.name, amount: Number(row.amount || 0) });
+            }
+        }
+
+        const bills = rawBillRows.map((b) => {
             const total = Number(b.total_amount || 0);
             const paid = Number(b.amount_paid || 0);
             return {
@@ -1209,6 +1703,32 @@ export async function getStudentFeePortalData() {
                 scholarship: Number(b.total_scholarship_applied || 0),
                 balance: round2(Math.max(0, total - paid)),
                 status: b.status || "unpaid",
+                items: itemsByBill.get(Number(b.id)) || [],
+            };
+        });
+
+        // Persistent payment & receipt history for this student
+        const txRaw = await db.execute(sql`
+            SELECT id, transaction_reference, amount, payment_method, payment_gateway, status, metadata, created_at
+            FROM payment_transactions
+            WHERE user_id = ${userId}
+              AND transaction_type IN ('school_fees', 'multi_ward_fees')
+            ORDER BY id DESC
+            LIMIT 50
+        `);
+        const paymentHistory = normRows(txRaw).map((t) => {
+            const meta = parseJsonSafe(t.metadata);
+            return {
+                id: Number(t.id),
+                reference: t.transaction_reference,
+                amount: Number(t.amount || 0),
+                paymentMethod: String(t.payment_method || ""),
+                paymentGateway: String(t.payment_gateway || ""),
+                status: String(t.status || "pending"),
+                proofSubmitted: Boolean(meta.proofSubmitted),
+                tellerReference: meta.tellerReference || "",
+                bankName: meta.bankName || "",
+                createdAt: t.created_at ? new Date(t.created_at).toISOString().slice(0, 16).replace("T", " ") : "",
             };
         });
 
@@ -1224,6 +1744,7 @@ export async function getStudentFeePortalData() {
                 isFinanciallyLocked: Boolean(stu.isFinanciallyLocked),
             },
             bills,
+            paymentHistory,
             gateways: gwRes.gateways,
         };
     } catch (error: any) {
@@ -1262,7 +1783,24 @@ export async function getParentMultiWardFeeData() {
                 WHERE sb.student_id IN (${sql.join(wardIds.map((id) => sql`${id}`), sql`, `)})
                 ORDER BY sb.id DESC
             `);
-            bills = normRows(billsRaw).map((b) => {
+            const rawBillRows = normRows(billsRaw);
+            const billIds = rawBillRows.map((b) => Number(b.id));
+            const itemsByBill = new Map<number, Array<{ name: string; amount: number }>>();
+            if (billIds.length > 0) {
+                const itemsRaw = await db.execute(sql`
+                    SELECT sbi.bill_id, fi.name, sbi.original_amount AS amount
+                    FROM student_bill_items sbi
+                    JOIN fee_items fi ON fi.id = sbi.fee_item_id
+                    WHERE sbi.bill_id IN (${sql.join(billIds.map((id) => sql`${id}`), sql`, `)})
+                    ORDER BY sbi.id ASC
+                `);
+                for (const row of normRows(itemsRaw)) {
+                    const bid = Number(row.bill_id);
+                    if (!itemsByBill.has(bid)) itemsByBill.set(bid, []);
+                    itemsByBill.get(bid)!.push({ name: row.name, amount: Number(row.amount || 0) });
+                }
+            }
+            bills = rawBillRows.map((b) => {
                 const total = Number(b.total_amount || 0);
                 const paid = Number(b.amount_paid || 0);
                 return {
@@ -1277,9 +1815,34 @@ export async function getParentMultiWardFeeData() {
                     scholarship: Number(b.total_scholarship_applied || 0),
                     balance: round2(Math.max(0, total - paid)),
                     status: b.status || "unpaid",
+                    items: itemsByBill.get(Number(b.id)) || [],
                 };
             });
         }
+
+        const txRaw = await db.execute(sql`
+            SELECT id, transaction_reference, amount, payment_method, payment_gateway, status, metadata, created_at
+            FROM payment_transactions
+            WHERE user_id = ${userId}
+              AND transaction_type IN ('school_fees', 'multi_ward_fees')
+            ORDER BY id DESC
+            LIMIT 50
+        `);
+        const paymentHistory = normRows(txRaw).map((t) => {
+            const meta = parseJsonSafe(t.metadata);
+            return {
+                id: Number(t.id),
+                reference: t.transaction_reference,
+                amount: Number(t.amount || 0),
+                paymentMethod: String(t.payment_method || ""),
+                paymentGateway: String(t.payment_gateway || ""),
+                status: String(t.status || "pending"),
+                proofSubmitted: Boolean(meta.proofSubmitted),
+                tellerReference: meta.tellerReference || "",
+                bankName: meta.bankName || "",
+                createdAt: t.created_at ? new Date(t.created_at).toISOString().slice(0, 16).replace("T", " ") : "",
+            };
+        });
 
         const gwRes = await getActivePaymentGateways();
 
@@ -1298,6 +1861,7 @@ export async function getParentMultiWardFeeData() {
                 branchType: w.branch_type || "School",
                 bills: bills.filter((b) => b.studentId === Number(w.student_id)),
             })),
+            paymentHistory,
             gateways: gwRes.gateways,
         };
     } catch (error: any) {
@@ -1357,7 +1921,7 @@ export async function runMonthlyStaffPayroll(month: string, year: number) {
         if (!session?.user || !isBursarOrAdmin(session.user)) return { success: false, error: "Unauthorized" };
 
         const staffRowsRaw = await db.execute(sql`
-            SELECT sp.id, ss.base_pay, ss.allowances, ss.deductions
+            SELECT sp.id, sp.user_id, ss.base_pay, ss.allowances, ss.deductions
             FROM staff_profiles sp
             JOIN salary_structures ss ON ss.id = sp.salary_structure_id
             WHERE sp.is_active = 1 AND ss.base_pay > 0
@@ -1395,7 +1959,7 @@ export async function runMonthlyStaffPayroll(month: string, year: number) {
         }
 
         if (created > 0) {
-            const staffUserIds = staffList.map((s: any) => Number(s.user_id)).filter((id: number) => id > 0);
+            const staffUserIds = staffRows.map((s: any) => Number(s.user_id)).filter((id: number) => id > 0);
             if (staffUserIds.length > 0) {
                 await notifyUsers({
                     userIds: staffUserIds,
