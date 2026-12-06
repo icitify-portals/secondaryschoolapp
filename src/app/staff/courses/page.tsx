@@ -1,8 +1,9 @@
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import { db } from "@/db/db";
-import { courses, courseModules, courseLessons } from "@/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { courses, courseModules, courseLessons, staffProfiles, staffSubjectAssignments } from "@/db/schema";
+import { eq, inArray, sql } from "drizzle-orm";
+import { hasRole } from "@/lib/rbac";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,32 +11,62 @@ import { BookOpen, Edit, FileText, Video, Settings } from "lucide-react";
 
 export default async function StaffCoursesPage() {
     const session = await auth();
-    if (!session?.user || (session.user as any).role === 'student') {
+    if (!session?.user || (session.user as any).role === "student") {
         redirect("/");
     }
 
-    // Fetch courses with some stats (count modules/lessons)
-    const allCourses = await db.select({
-        id: courses.id,
-        name: courses.name,
-        code: courses.code,
-        description: courses.description,
-        moduleCount: sql<number>`count(distinct ${courseModules.id})`,
-        lessonCount: sql<number>`count(distinct ${courseLessons.id})`,
-    })
-        .from(courses)
-        .leftJoin(courseModules, eq(courseModules.courseId, courses.id))
-        .leftJoin(courseLessons, eq(courseLessons.moduleId, courseModules.id))
-        .groupBy(courses.id);
+    const userId = Number((session.user as any).id || 0);
+    const isAdmin =
+        hasRole(session.user, "admin") ||
+        hasRole(session.user, "superadmin") ||
+        hasRole(session.user, "icitify_dev");
+
+    let allowedCourseIds: number[] | null = null;
+    if (!isAdmin) {
+        const [staffProf] = await db
+            .select({ id: staffProfiles.id })
+            .from(staffProfiles)
+            .where(eq(staffProfiles.userId, userId))
+            .limit(1);
+
+        if (staffProf) {
+            const assigned = await db
+                .select({ courseId: staffSubjectAssignments.courseId })
+                .from(staffSubjectAssignments)
+                .where(eq(staffSubjectAssignments.staffProfileId, staffProf.id));
+            allowedCourseIds = Array.from(new Set(assigned.map((a) => a.courseId)));
+        } else {
+            allowedCourseIds = [];
+        }
+    }
+
+    const allCourses =
+        allowedCourseIds !== null && allowedCourseIds.length === 0
+            ? []
+            : await db
+                  .select({
+                      id: courses.id,
+                      name: courses.name,
+                      code: courses.code,
+                      description: courses.description,
+                      moduleCount: sql<number>`count(distinct ${courseModules.id})`,
+                      lessonCount: sql<number>`count(distinct ${courseLessons.id})`,
+                  })
+                  .from(courses)
+                  .leftJoin(courseModules, eq(courseModules.courseId, courses.id))
+                  .leftJoin(courseLessons, eq(courseLessons.moduleId, courseModules.id))
+                  .where(allowedCourseIds !== null ? inArray(courses.id, allowedCourseIds) : undefined)
+                  .groupBy(courses.id);
 
     return (
         <div className="p-8 max-w-[1600px] w-full mx-auto">
             <div className="flex justify-between items-center mb-8">
                 <div>
-                    <h1 className="text-3xl font-bold text-slate-800">Course Management</h1>
-                    <p className="text-slate-500 mt-2">Manage course content, modules, and lessons.</p>
+                    <h1 className="text-3xl font-bold text-slate-800">My Assigned Subjects &amp; Lesson Notes</h1>
+                    <p className="text-slate-500 mt-2">
+                        Manage lesson notes, learning materials, and modules strictly for your assigned subjects.
+                    </p>
                 </div>
-                {/* <Button>Create New Course</Button> (Courses are created by Admin in Academics) */}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -50,14 +81,14 @@ export default async function StaffCoursesPage() {
                             </div>
                             <CardTitle className="line-clamp-1">{course.name}</CardTitle>
                             <CardDescription className="line-clamp-2 h-10">
-                                {course.description || "No description provided."}
+                                {course.description || "Assigned subject workspace."}
                             </CardDescription>
                         </CardHeader>
-                        <CardContent className=" p-6">
+                        <CardContent className="p-6">
                             <div className="flex items-center gap-4 text-sm text-slate-500 mb-6">
                                 <div className="flex items-center gap-1">
                                     <FileText className="w-4 h-4" />
-                                    <span>{course.moduleCount} Modules</span>
+                                    <span>{course.moduleCount} Topics</span>
                                 </div>
                                 <div className="flex items-center gap-1">
                                     <Video className="w-4 h-4" />
@@ -69,19 +100,13 @@ export default async function StaffCoursesPage() {
                                 <Link href={`/staff/courses/${course.id}/editor`} className="w-full">
                                     <Button className="w-full gap-2 border-slate-200" variant="outline" size="sm">
                                         <Edit className="w-4 h-4" />
-                                        Content
+                                        Lesson Notes
                                     </Button>
                                 </Link>
-                                <Link href={`/staff/courses/${course.id}/grading`} className="w-full">
+                                <Link href="/staff/ca-sheet" className="w-full">
                                     <Button className="w-full gap-2 border-indigo-100 text-indigo-700 bg-indigo-50 hover:bg-indigo-100" variant="outline" size="sm">
                                         <Settings className="w-4 h-4" />
-                                        Grading
-                                    </Button>
-                                </Link>
-                                <Link href={`/courses/${course.id}`} className="w-full col-span-2">
-                                    <Button className="w-full gap-2" variant="secondary" size="sm">
-                                        <BookOpen className="w-4 h-4" />
-                                        Preview Course
+                                        C.A. Sheet
                                     </Button>
                                 </Link>
                             </div>
@@ -92,8 +117,8 @@ export default async function StaffCoursesPage() {
                 {allCourses.length === 0 && (
                     <div className="col-span-full text-center py-12 bg-slate-50 rounded-lg border border-dashed border-slate-300">
                         <BookOpen className="w-12 h-12 text-slate-300 mx-auto mb-4" />
-                        <h3 className="text-lg font-medium text-slate-900">No Courses Found</h3>
-                        <p className="text-slate-500">Contact the admin to create courses in the Academic settings.</p>
+                        <h3 className="text-lg font-medium text-slate-900">No Assigned Subjects Yet</h3>
+                        <p className="text-slate-500">Contact the school administrator to assign your teaching subjects.</p>
                     </div>
                 )}
             </div>

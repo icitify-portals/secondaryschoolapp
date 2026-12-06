@@ -296,10 +296,17 @@ export default function ProfilePage() {
                         </h1>
                         <div className="flex flex-wrap gap-3 mt-3">
                             <span className="px-4 py-1.5 bg-emerald-50 text-emerald-600 text-[10px] font-black uppercase rounded-full tracking-widest border border-emerald-100/50">
-                                {isStaff ? (profile.staffId || "STAFF") : (profile.matricNumber || "No Matric")}
+                                {isStaff ? (profile.staffId || "STAFF") : (profile.admissionNumber || profile.matricNumber || "Pending Admission No")}
                             </span>
                             <span className="px-4 py-1.5 bg-slate-100 text-slate-600 text-[10px] font-black uppercase rounded-full tracking-widest border border-slate-200/50">
-                                {isStaff ? profile.jobTitle : `${profile.currentLevel} LEVEL`}
+                                {isStaff
+                                    ? profile.jobTitle
+                                    : profile.group?.name ||
+                                      (Number(profile.currentLevel) >= 7 && Number(profile.currentLevel) <= 9
+                                          ? `JSS ${Number(profile.currentLevel) - 6}`
+                                          : Number(profile.currentLevel) >= 10 && Number(profile.currentLevel) <= 12
+                                          ? `SSS ${Number(profile.currentLevel) - 9}`
+                                          : `Class ${profile.currentLevel || "—"}`)}
                             </span>
                             <span className="px-4 py-1.5 bg-emerald-50 text-emerald-600 text-[10px] font-black uppercase rounded-full tracking-widest border border-emerald-100/50">
                                 {profile.status || "Active"}
@@ -461,7 +468,7 @@ export default function ProfilePage() {
                                                 <div className="flex items-center justify-between flex-wrap gap-2">
                                                     <div className="flex items-center gap-3">
                                                         <div className="w-1.5 h-6 bg-emerald-600 rounded-full" />
-                                                        <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight">Academic &amp; Matriculation Record</h3>
+                                                        <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight">Academic &amp; Admission Record</h3>
                                                     </div>
                                                     <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-slate-500 bg-white px-3 py-1 rounded-full border border-slate-200">
                                                         <Lock className="w-3 h-3 text-slate-400" /> System Assigned (Read-Only)
@@ -469,18 +476,18 @@ export default function ProfilePage() {
                                                 </div>
                                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
                                                     <div className="space-y-2">
-                                                        <Label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 italic">Matriculation Number</Label>
+                                                        <Label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 italic">Admission Number</Label>
                                                         <Input
                                                             readOnly
-                                                            value={profile.matricLocked ? "Hidden (Awaiting Fees)" : (profile.biodata?.matricNumber || "Not Assigned")}
+                                                            value={profile.matricLocked ? "Hidden (Awaiting Fees)" : (profile.admissionNumber || profile.biodata?.matricNumber || "Not Assigned")}
                                                             className="bg-white h-12 rounded-2xl font-mono font-bold text-slate-700 border-slate-200 text-xs"
                                                         />
                                                     </div>
                                                     <div className="space-y-2">
-                                                        <Label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 italic">Matric Visibility</Label>
+                                                        <Label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 italic">Admission No. Status</Label>
                                                         <Input
                                                             readOnly
-                                                            value={profile.biodata?.matricVisibility || "Not Assigned"}
+                                                            value={profile.biodata?.matricVisibility || "Active"}
                                                             className={cn(
                                                                 "h-12 rounded-2xl font-bold text-xs border",
                                                                 profile.matricLocked
@@ -490,20 +497,16 @@ export default function ProfilePage() {
                                                         />
                                                     </div>
                                                     <div className="space-y-2">
-                                                        <Label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 italic">Level</Label>
-                                                        <Input readOnly value={profile.biodata?.level || "—"} className="bg-white h-12 rounded-2xl font-bold text-slate-700 border-slate-200 text-xs" />
+                                                        <Label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 italic">Class / Class Arm</Label>
+                                                        <Input readOnly value={profile.group?.name || profile.biodata?.level || "—"} className="bg-white h-12 rounded-2xl font-bold text-slate-700 border-slate-200 text-xs" />
                                                     </div>
                                                     <div className="space-y-2">
-                                                        <Label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 italic">Programme</Label>
-                                                        <Input readOnly value={profile.biodata?.programme || profile.programme?.name || "—"} className="bg-white h-12 rounded-2xl font-bold text-slate-700 border-slate-200 text-xs" />
-                                                    </div>
-                                                    <div className="space-y-2">
-                                                        <Label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 italic">Department</Label>
-                                                        <Input readOnly value={profile.biodata?.department || profile.department?.name || "—"} className="bg-white h-12 rounded-2xl font-bold text-slate-700 border-slate-200 text-xs" />
+                                                        <Label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 italic">School Branch</Label>
+                                                        <Input readOnly value={profile.unit?.name || "Minaret Comprehensive High School"} className="bg-white h-12 rounded-2xl font-bold text-slate-700 border-slate-200 text-xs" />
                                                     </div>
                                                     <div className="space-y-2">
                                                         <Label className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 italic">Academic Session</Label>
-                                                        <Input readOnly value={profile.biodata?.academicSession || profile.academicSession || "—"} className="bg-white h-12 rounded-2xl font-bold text-slate-700 border-slate-200 text-xs" />
+                                                        <Input readOnly value={profile.biodata?.academicSession || profile.academicSession || "2026/2027"} className="bg-white h-12 rounded-2xl font-bold text-slate-700 border-slate-200 text-xs" />
                                                     </div>
                                                 </div>
                                             </div>

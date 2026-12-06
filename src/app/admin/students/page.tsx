@@ -379,7 +379,7 @@ function StudentsPageContent() {
     };
 
     const handleApprove = async (userId: number) => {
-        const matric = prompt("Enter Matric Number for this student:");
+        const matric = prompt("Enter Admission Number for this student:");
         if (!matric) return;
         const res = await approveStudent(userId, matric);
         if (res.success) fetchStudents();
@@ -952,10 +952,10 @@ function StudentsPageContent() {
                                     />
                                 </th>
                                 <th className="px-6 py-4">Student</th>
-                                <th className="px-6 py-4">Matric No.</th>
-                                <th className="px-6 py-4">Level</th>
+                                <th className="px-6 py-4">Admission No.</th>
+                                <th className="px-6 py-4">Class / Class Arm</th>
                                 <th className="px-6 py-4">Session</th>
-                                <th className="px-6 py-4">Programme</th>
+                                <th className="px-6 py-4">Class Group</th>
                                 <th className="px-6 py-4">Wallet</th>
                                 <th className="px-6 py-4">Fin Status</th>
                                 <th className="px-4 py-4 text-center">Pay Lock</th>
@@ -1001,9 +1001,9 @@ function StudentsPageContent() {
                                             </div>
                                         </td>
                                         <td className="px-6 py-4">
-                                            {s.matricNumber ? (
+                                            {s.admissionNumber || s.matricNumber ? (
                                                 <span className="px-2 py-1 bg-green-50 text-green-700 rounded text-xs font-bold font-mono">
-                                                    {s.matricNumber}
+                                                    {s.admissionNumber || s.matricNumber}
                                                 </span>
                                             ) : (
                                                 <span className="text-xs text-orange-500 font-medium italic">Pending Approval</span>

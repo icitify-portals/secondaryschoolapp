@@ -289,18 +289,17 @@ export async function getTeacherCaSheetContext() {
                   .orderBy(asc(studentGroups.unitId), asc(studentGroups.level), asc(studentGroups.name))
             : [];
 
-        // Subjects list needed for Admins and for Class Teachers inspecting subjects within their own assigned class
-        const allSubjects =
-            isAdmin || classTeacherGroups.length > 0
-                ? await db
-                      .select({
-                          id: courses.id,
-                          code: courses.code,
-                          name: courses.name,
-                      })
-                      .from(courses)
-                      .orderBy(asc(courses.name))
-                : [];
+        // Subjects list is ONLY returned for Admins — teachers strictly see their assigned subjects only
+        const allSubjects = isAdmin
+            ? await db
+                  .select({
+                      id: courses.id,
+                      code: courses.code,
+                      name: courses.name,
+                  })
+                  .from(courses)
+                  .orderBy(asc(courses.name))
+            : [];
 
         if (isAdmin) {
             classTeacherGroups = allGroups.map((g) => ({
@@ -779,10 +778,10 @@ export async function getCaSheetData(params: {
                     .limit(1);
                 isSubjectTeacherForPair = Boolean(st);
             }
-            if (!isClassTeacherForGroup && !isSubjectTeacherForPair) {
+            if (!isSubjectTeacherForPair) {
                 return {
                     success: false,
-                    error: "Access denied: You are not assigned to this subject or class arm.",
+                    error: "Access denied: You are not assigned to teach this subject for this class arm.",
                 };
             }
         }

@@ -201,11 +201,11 @@ function TeacherCaSheetPageContent() {
                 setSelectedCourseId(initialPair.courseId);
                 setActiveMode("subject");
             } else if (!res.isAdmin && res.classTeacherGroups && res.classTeacherGroups.length > 0) {
+                // Class Teacher with no subject assignments defaults to Class Teacher Affective mode only
                 setActiveMode("class_teacher");
-                setShowAllPicker(true);
+                setShowAllPicker(false);
                 setSelectedGroupId(res.classTeacherGroups[0].id);
-                if (res.allSubjects?.[0]) setSelectedCourseId(res.allSubjects[0].id);
-            } else {
+            } else if (res.isAdmin) {
                 setShowAllPicker(true);
                 const firstSecGroup =
                     (urlGroupId ? (res.allGroups || []).find((g: any) => g.id === urlGroupId) : null) ||
@@ -663,14 +663,16 @@ function TeacherCaSheetPageContent() {
                             }`}
                         >
                             <BookOpen className="w-4 h-4" />
-                            Full C.A. Sheet
+                            My Assigned Subjects
                         </button>
-                        <Link
-                            href="/admin/k12/reports"
-                            className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-600 text-white transition-all"
-                        >
-                            Report Cards
-                        </Link>
+                        {isAdmin && (
+                            <Link
+                                href="/admin/k12/reports"
+                                className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-600 text-white transition-all"
+                            >
+                                Report Cards
+                            </Link>
+                        )}
                         <Link
                             href="/staff/class-dossier"
                             className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-sky-500/80 hover:bg-sky-500 text-white transition-all"
@@ -1005,25 +1007,12 @@ function TeacherCaSheetPageContent() {
                     <Card className="border-slate-200 rounded-2xl shadow-sm">
                         <CardContent className="p-4 space-y-4">
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
-                                {!isAdmin && assignedPairs.length > 0 && !showAllPicker ? (
+                                {!isAdmin && assignedPairs.length > 0 ? (
                                     <div className="lg:col-span-5 space-y-1">
                                         <div className="flex items-center justify-between">
                                             <Label className="text-xs font-bold text-slate-700">
                                                 My Assigned Class &amp; Subject ({assignedPairs.length})
                                             </Label>
-                                            {classTeacherGroups.length > 0 && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setShowAllPicker(true);
-                                                        setSelectedGroupId(classTeacherGroups[0].id);
-                                                        if (allSubjects[0]) setSelectedCourseId(allSubjects[0].id);
-                                                    }}
-                                                    className="text-[11px] font-semibold text-blue-600 hover:underline"
-                                                >
-                                                    All subjects in my class
-                                                </button>
-                                            )}
                                         </div>
                                         <select
                                             value={currentPairKey}
@@ -1041,33 +1030,16 @@ function TeacherCaSheetPageContent() {
                                             ))}
                                         </select>
                                     </div>
-                                ) : isAdmin || classTeacherGroups.length > 0 ? (
+                                ) : isAdmin ? (
                                     <>
                                         <div className="lg:col-span-3 space-y-1">
-                                            <div className="flex items-center justify-between">
-                                                <Label className="text-xs font-bold text-slate-700">
-                                                    {isAdmin ? "Class Arm" : "My Assigned Class"}
-                                                </Label>
-                                                {!isAdmin && assignedPairs.length > 0 && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            setShowAllPicker(false);
-                                                            setSelectedGroupId(assignedPairs[0].groupId);
-                                                            setSelectedCourseId(assignedPairs[0].courseId);
-                                                        }}
-                                                        className="text-[11px] font-semibold text-blue-600 hover:underline"
-                                                    >
-                                                        My assigned subjects
-                                                    </button>
-                                                )}
-                                            </div>
+                                            <Label className="text-xs font-bold text-slate-700">Class Arm</Label>
                                             <select
                                                 value={selectedGroupId}
                                                 onChange={(e) => setSelectedGroupId(Number(e.target.value))}
                                                 className="w-full h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800"
                                             >
-                                                {(isAdmin ? allGroups : classTeacherGroups).map((g) => (
+                                                {allGroups.map((g) => (
                                                     <option key={g.id} value={g.id}>
                                                         {g.name}
                                                     </option>
@@ -1091,7 +1063,7 @@ function TeacherCaSheetPageContent() {
                                     </>
                                 ) : (
                                     <div className="lg:col-span-6 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
-                                        No subjects or class arms have been assigned to your account yet. Ask the admin to assign your classes in School Setup.
+                                        No subjects have been assigned to your account yet. Contact the Admin to assign your subjects in School Setup.
                                     </div>
                                 )}
 
