@@ -9,7 +9,7 @@ import { isFeatureEnabled } from "@/lib/feature-flags";
 
 export async function createQuiz(data: any) {
     try {
-        const allowed = await hasPermission("cbt.manage") || await hasRole("admin") || await hasRole("superadmin") || await hasRole("academic_registrar");
+        const allowed = await hasPermission("cbt.manage") || await hasRole(["admin", "superadmin", "academic_registrar", "staff", "teacher", "lecturer"]);
         if (!allowed) return { success: false, error: "Unauthorized: Insufficient permissions to create quiz" };
 
         // CBT_UNIFIED: block creation if courseId provided (should use unified exams)
@@ -45,7 +45,7 @@ export async function bulkImportQuestions(bankId: number, data: any[]) {
 
 export async function addQuestion(quizId: number, data: any) {
     try {
-        const allowed = await hasPermission("cbt.manage") || await hasRole("admin") || await hasRole("superadmin") || await hasRole("academic_registrar");
+        const allowed = await hasPermission("cbt.manage") || await hasRole(["admin", "superadmin", "academic_registrar", "staff", "teacher", "lecturer"]);
         if (!allowed) return { success: false, error: "Unauthorized: Insufficient permissions to add questions" };
 
         // CBT_UNIFIED: block if quiz is unified
@@ -432,7 +432,7 @@ export async function getQuizAnalyticsData(quizId: number) {
 // --- Assignment Management ---
 export async function assignStudentToQuiz(quizId: number, userId: number) {
     try {
-        const allowed = await hasPermission("cbt.manage") || await hasRole("admin") || await hasRole("superadmin") || await hasRole("academic_registrar");
+        const allowed = await hasPermission("cbt.manage") || await hasRole(["admin", "superadmin", "academic_registrar", "staff", "teacher", "lecturer"]);
         if (!allowed) return { success: false, error: "Unauthorized" };
 
         const existing = await db.select().from(cbtAssignments)
@@ -451,7 +451,7 @@ export async function assignStudentToQuiz(quizId: number, userId: number) {
 
 export async function removeStudentFromQuiz(quizId: number, userId: number) {
     try {
-        const allowed = await hasPermission("cbt.manage") || await hasRole("admin") || await hasRole("superadmin") || await hasRole("academic_registrar");
+        const allowed = await hasPermission("cbt.manage") || await hasRole(["admin", "superadmin", "academic_registrar", "staff", "teacher", "lecturer"]);
         if (!allowed) return { success: false, error: "Unauthorized" };
 
         // We have to delete by both quizId and userId.
@@ -491,7 +491,7 @@ export async function getAssignedStudents(quizId: number) {
 export async function searchUsersForAssignment(query: string) {
     // simplified search for external/internal students
     try {
-        const allowed = await hasPermission("cbt.manage") || await hasRole("admin") || await hasRole("superadmin") || await hasRole("academic_registrar");
+        const allowed = await hasPermission("cbt.manage") || await hasRole(["admin", "superadmin", "academic_registrar", "staff", "teacher", "lecturer"]);
         if (!allowed) return { success: false, error: "Unauthorized" };
 
         const allUsers = await db.select({
@@ -516,7 +516,7 @@ export async function searchUsersForAssignment(query: string) {
 
 export async function toggleRequireAssignment(quizId: number, requireAssignment: boolean) {
     try {
-        const allowed = await hasPermission("cbt.manage") || await hasRole("admin") || await hasRole("superadmin") || await hasRole("academic_registrar");
+        const allowed = await hasPermission("cbt.manage") || await hasRole(["admin", "superadmin", "academic_registrar", "staff", "teacher", "lecturer"]);
         if (!allowed) return { success: false, error: "Unauthorized" };
 
         await db.update(cbtQuizzes)

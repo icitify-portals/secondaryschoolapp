@@ -60,7 +60,7 @@ export default function CBTDashboard() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 auto-rows-[160px]">
-                <Card className="text-white hover: transition-all duration-300 relative overflow-hidden group col-span-1 md:col-span-2 border-none shadow-xl rounded-[2rem] bg-white group overflow-hidden hover:shadow-2xl transition-all duration-300">
+                <Card className="text-white transition-all duration-300 relative overflow-hidden group col-span-1 md:col-span-2 border-none shadow-xl rounded-[2rem] bg-gradient-to-br from-indigo-600 to-indigo-800 hover:shadow-2xl">
                     <div className="absolute inset-0 bg-gradient-to-br from-white/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity z-0" />
                     <CardContent className="p-8 h-full flex flex-col justify-center relative z-10">
                         <div className="flex items-center justify-between">
@@ -73,7 +73,7 @@ export default function CBTDashboard() {
                         </div>
                     </CardContent>
                 </Card>
-                <Card className="text-white hover: transition-all duration-300 relative overflow-hidden group border-none shadow-xl rounded-[2rem] bg-white group overflow-hidden hover:shadow-2xl transition-all duration-300">
+                <Card className="text-white transition-all duration-300 relative overflow-hidden group border-none shadow-xl rounded-[2rem] bg-gradient-to-br from-amber-500 to-orange-600 hover:shadow-2xl">
                     <div className="absolute inset-0 bg-gradient-to-br from-white/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity z-0" />
                     <CardContent className="p-6 h-full flex flex-col justify-center relative z-10">
                         <div className="flex items-center justify-between">
@@ -86,7 +86,7 @@ export default function CBTDashboard() {
                         </div>
                     </CardContent>
                 </Card>
-                <Card className="text-white hover: transition-all duration-300 relative overflow-hidden group md:col-span-3 border-none shadow-xl rounded-[2rem] bg-white group overflow-hidden hover:shadow-2xl transition-all duration-300">
+                <Card className="text-white transition-all duration-300 relative overflow-hidden group md:col-span-3 border-none shadow-xl rounded-[2rem] bg-gradient-to-br from-emerald-600 to-teal-700 hover:shadow-2xl">
                     <div className="absolute inset-0 bg-gradient-to-br from-white/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity z-0" />
                     <CardContent className="p-6 h-full flex flex-col justify-center relative z-10">
                         <div className="flex items-center justify-between">

@@ -102,7 +102,7 @@ export function ActivityMonitor({ attemptId, enabled, onLock }: Props) {
     }
 
     return (
-        <div className="fixed bottom-6 right-6 z-[50]">
+        <div className="fixed bottom-24 right-6 z-[50] pointer-events-none">
             <div className={`flex items-center gap-3 px-4 py-3 rounded-2xl border-2 shadow-2xl transition-all duration-300 ${violations > 0
                     ? 'bg-amber-50 border-amber-200 text-amber-900 animate-bounce'
                     : 'bg-white border-slate-100 text-slate-600'

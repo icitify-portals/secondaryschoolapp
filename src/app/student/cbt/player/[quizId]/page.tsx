@@ -5,11 +5,12 @@ import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import CbtPlayer from "./CbtPlayer";
 
-export default async function CBTPlayerPage({ params }: { params: { quizId: string } }) {
+export default async function CBTPlayerPage({ params }: { params: Promise<{ quizId: string }> }) {
+    const { quizId: rawQuizId } = await params;
     const session = await auth();
     if (!session) redirect("/login");
 
-    const quizId = parseInt(params.quizId);
+    const quizId = parseInt(rawQuizId);
     if (isNaN(quizId)) return <div>Invalid Quiz ID</div>;
 
     const [quiz] = await db.select().from(cbtQuizzes).where(eq(cbtQuizzes.id, quizId)).limit(1);

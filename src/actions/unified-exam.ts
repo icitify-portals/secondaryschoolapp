@@ -10,6 +10,29 @@ import {
 import { eq, and, sql, desc, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { hasPermission, hasRole } from "@/lib/rbac";
+import { auth } from "@/auth";
+
+async function canManageCbt() {
+  return (
+    (await hasPermission("cbt.manage")) ||
+    (await hasPermission("lms.quizzes.manage")) ||
+    (await hasRole(["admin", "superadmin", "academic_registrar", "staff", "teacher", "lecturer"]))
+  );
+}
+
+async function computeExamMaxMarks(examId: number, fallbackTotalMarks?: string | null): Promise<number> {
+  const questions = await db
+    .select({ points: unifiedExamQuestions.points })
+    .from(unifiedExamQuestions)
+    .where(eq(unifiedExamQuestions.examId, examId));
+
+  if (questions.length > 0) {
+    const sum = questions.reduce((acc, q) => acc + parseFloat(q.points || "1"), 0);
+    if (sum > 0) return sum;
+  }
+  const fallback = parseFloat(fallbackTotalMarks || "100");
+  return fallback > 0 ? fallback : 100;
+}
 
 // ═══════════════════════════════════════════════════════════════════
 // EXAM MANAGEMENT (Admin/Staff)
@@ -41,8 +64,11 @@ export async function createExam(data: {
   externalAccessCode?: string;
 }) {
   try {
-    const allowed = await hasPermission("cbt.manage") || await hasRole("admin") || await hasRole("superadmin") || await hasRole("academic_registrar");
+    const allowed = await canManageCbt();
     if (!allowed) return { success: false, error: "Unauthorized" };
+
+    const session = await auth();
+    const createdById = session?.user?.id ? parseInt(session.user.id) : undefined;
 
     const [result] = await db.insert(unifiedExams).values({
       title: data.title,
@@ -66,12 +92,14 @@ export async function createExam(data: {
       caWeight: data.caWeight ? String(data.caWeight) : null,
       isPooled: data.isPooled ?? false,
       drawCount: data.drawCount,
-      showResultsInstantly: data.showResultsInstantly ?? false,
+      showResultsInstantly: data.showResultsInstantly ?? true,
       externalAccessCode: data.externalAccessCode,
+      createdById: createdById && !isNaN(createdById) ? createdById : undefined,
     });
 
     const examId = (result as any).insertId;
     revalidatePath("/admin/cbt");
+    revalidatePath("/staff/quizzes");
     return { success: true, examId };
   } catch (error: any) {
     return { success: false, error: error.message };
@@ -99,7 +127,7 @@ export async function updateExam(examId: number, data: Partial<{
   resultsReleased: boolean;
 }>) {
   try {
-    const allowed = await hasPermission("cbt.manage") || await hasRole("admin") || await hasRole("superadmin");
+    const allowed = await canManageCbt();
     if (!allowed) return { success: false, error: "Unauthorized" };
 
     const updateData: any = { ...data };
@@ -109,6 +137,7 @@ export async function updateExam(examId: number, data: Partial<{
 
     await db.update(unifiedExams).set(updateData).where(eq(unifiedExams.id, examId));
     revalidatePath("/admin/cbt");
+    revalidatePath("/staff/quizzes");
     return { success: true };
   } catch (error: any) {
     return { success: false, error: error.message };
@@ -162,7 +191,7 @@ export async function addExamQuestion(examId: number, data: {
   bankQuestionId?: number;
 }) {
   try {
-    const allowed = await hasPermission("cbt.manage") || await hasRole("admin") || await hasRole("superadmin");
+    const allowed = await canManageCbt();
     if (!allowed) return { success: false, error: "Unauthorized" };
 
     // Get current max order
@@ -186,7 +215,14 @@ export async function addExamQuestion(examId: number, data: {
       displayOrder: maxOrder + 1,
     });
 
+    // Sync totalMarks to sum of all question points
+    const updatedTotal = existing.reduce((sum, q) => sum + parseFloat(q.points || "1"), 0) + (data.points || 1);
+    await db.update(unifiedExams)
+      .set({ totalMarks: updatedTotal.toFixed(2) })
+      .where(eq(unifiedExams.id, examId));
+
     revalidatePath("/admin/cbt");
+    revalidatePath("/staff/quizzes");
     return { success: true, questionId: (result as any).insertId };
   } catch (error: any) {
     return { success: false, error: error.message };
@@ -195,11 +231,26 @@ export async function addExamQuestion(examId: number, data: {
 
 export async function deleteExamQuestion(questionId: number) {
   try {
-    const allowed = await hasPermission("cbt.manage") || await hasRole("admin") || await hasRole("superadmin");
+    const allowed = await canManageCbt();
     if (!allowed) return { success: false, error: "Unauthorized" };
 
+    const [target] = await db.select().from(unifiedExamQuestions)
+      .where(eq(unifiedExamQuestions.id, questionId)).limit(1);
+
     await db.delete(unifiedExamQuestions).where(eq(unifiedExamQuestions.id, questionId));
+
+    if (target) {
+      const remaining = await db.select({ points: unifiedExamQuestions.points })
+        .from(unifiedExamQuestions)
+        .where(eq(unifiedExamQuestions.examId, target.examId));
+      const newTotal = remaining.reduce((sum, q) => sum + parseFloat(q.points || "1"), 0);
+      await db.update(unifiedExams)
+        .set({ totalMarks: newTotal.toFixed(2) })
+        .where(eq(unifiedExams.id, target.examId));
+    }
+
     revalidatePath("/admin/cbt");
+    revalidatePath("/staff/quizzes");
     return { success: true };
   } catch (error: any) {
     return { success: false, error: error.message };
@@ -212,7 +263,7 @@ export async function deleteExamQuestion(questionId: number) {
 
 export async function createGlobalQuestionBank(data: { name: string; description?: string; tags?: string[] }) {
   try {
-    const allowed = await hasPermission("cbt.manage") || await hasRole("admin") || await hasRole("superadmin");
+    const allowed = await canManageCbt();
     if (!allowed) return { success: false, error: "Unauthorized" };
 
     const [result] = await db.insert(globalQuestionBanks).values({
@@ -248,7 +299,7 @@ export async function addBankQuestion(bankId: number, data: {
   imagePath?: string;
 }) {
   try {
-    const allowed = await hasPermission("cbt.manage") || await hasRole("admin") || await hasRole("superadmin");
+    const allowed = await canManageCbt();
     if (!allowed) return { success: false, error: "Unauthorized" };
 
     const [result] = await db.insert(bankQuestions).values({
@@ -290,7 +341,7 @@ export async function bulkAddBankQuestions(bankId: number, questions: Array<{
   tags?: string[];
 }>) {
   try {
-    const allowed = await hasPermission("cbt.manage") || await hasRole("admin") || await hasRole("superadmin");
+    const allowed = await canManageCbt();
     if (!allowed) return { success: false, error: "Unauthorized" };
 
     const values = questions.map(q => ({
@@ -405,20 +456,45 @@ export async function startExamAttempt(examId: number, taker: {
       if (!isAssigned) return { success: false, error: "Access Denied: You are not assigned to this exam." };
     }
 
-    // Check max attempts
+    // Check existing attempts for this taker
     const existingAttempts = await db.select().from(unifiedExamAttempts)
       .where(eq(unifiedExamAttempts.examId, examId));
-    
-    const userAttempts = existingAttempts.filter(a => {
+
+    const takerAttempts = existingAttempts.filter(a => {
       if (taker.userId && a.userId === taker.userId) return true;
       if (taker.applicantId && a.applicantId === taker.applicantId) return true;
       if (taker.externalCandidateId && a.externalCandidateId === taker.externalCandidateId) return true;
       return false;
-    }).filter(a => ['completed', 'auto_submitted'].includes(a.status || ''));
+    });
 
-    if (userAttempts.length >= (exam.maxAttempts || 1)) {
-      return { success: false, error: `Maximum attempts (${exam.maxAttempts}) reached.` };
+    // Resume an in-progress attempt if one exists
+    const inProgress = takerAttempts.find(a => a.status === 'in_progress');
+    if (inProgress) {
+      const existingResponses = await db.select().from(unifiedExamResponses)
+        .where(eq(unifiedExamResponses.attemptId, inProgress.id));
+      const savedAnswers: Record<number, string> = {};
+      existingResponses.forEach(r => {
+        if (r.selectedAnswer !== null && r.selectedAnswer !== undefined) {
+          savedAnswers[r.questionId] = r.selectedAnswer;
+        }
+      });
+      return { success: true, attemptId: inProgress.id, resumed: true, savedAnswers };
     }
+
+    const completedAttempts = takerAttempts
+      .filter(a => ['completed', 'auto_submitted', 'timed_out'].includes(a.status || ''))
+      .sort((a, b) => (b.id || 0) - (a.id || 0));
+
+    if (completedAttempts.length >= (exam.maxAttempts || 1)) {
+      return {
+        success: false,
+        error: `Maximum attempts (${exam.maxAttempts || 1}) reached for this exam.`,
+        maxAttemptsReached: true,
+        latestAttemptId: completedAttempts[0]?.id,
+      };
+    }
+
+    const actualMaxMarks = await computeExamMaxMarks(examId, exam.totalMarks);
 
     // Create attempt
     const [result] = await db.insert(unifiedExamAttempts).values({
@@ -426,10 +502,11 @@ export async function startExamAttempt(examId: number, taker: {
       userId: taker.userId,
       applicantId: taker.applicantId,
       externalCandidateId: taker.externalCandidateId,
+      startTime: new Date(),
       mode,
       status: 'in_progress',
       score: '0.00',
-      maxScore: exam.totalMarks || '100.00',
+      maxScore: actualMaxMarks.toFixed(2),
       tabSwitches: 0,
     });
 
@@ -460,8 +537,19 @@ export async function submitExamResponse(attemptId: number, questionId: number, 
     if (questions.length === 0) return { success: false, error: "Question not found" };
 
     const q = questions[0];
-    const isCorrect = q.correctAnswer === selectedAnswer;
-    const marksAwarded = isCorrect ? q.points : '0.00';
+    let isCorrect = false;
+    if (q.questionType === 'short_answer') {
+      isCorrect = (q.correctAnswer || '').trim().toLowerCase() === (selectedAnswer || '').trim().toLowerCase();
+    } else if (q.questionType === 'numerical') {
+      const expected = parseFloat(q.correctAnswer || '');
+      const given = parseFloat(selectedAnswer || '');
+      isCorrect = !isNaN(expected) && !isNaN(given) && Math.abs(expected - given) < 1e-6;
+    } else if (q.questionType === 'essay') {
+      isCorrect = false; // Graded manually or via AI
+    } else {
+      isCorrect = (q.correctAnswer || '').trim() === (selectedAnswer || '').trim();
+    }
+    const marksAwarded = isCorrect ? (q.points || '1.00') : '0.00';
 
     // Upsert
     const existing = await db.select().from(unifiedExamResponses)
@@ -541,36 +629,58 @@ export async function recordExamIncident(attemptId: number, type: string, metada
   }
 }
 
-export async function finalizeExamAttempt(attemptId: number) {
+export async function finalizeExamAttempt(attemptId: number, submissionType: 'manual' | 'auto_timer' | 'auto_global' = 'manual') {
   try {
     const attempts = await db.select().from(unifiedExamAttempts)
       .where(eq(unifiedExamAttempts.id, attemptId)).limit(1);
     if (attempts.length === 0) return { success: false, error: "Attempt not found" };
 
     const attempt = attempts[0];
-    if (attempt.status === 'completed') return { success: true, score: attempt.score };
-
-    const responses = await db.select().from(unifiedExamResponses)
-      .where(eq(unifiedExamResponses.attemptId, attemptId));
-    
-    let totalScore = 0;
-    responses.forEach(r => { totalScore += parseFloat(r.marksAwarded as string); });
-
     const exams = await db.select().from(unifiedExams)
       .where(eq(unifiedExams.id, attempt.examId)).limit(1);
     const exam = exams[0];
+    const actualMaxMarks = await computeExamMaxMarks(attempt.examId, exam?.totalMarks);
+
+    if (attempt.status === 'completed' || attempt.status === 'auto_submitted') {
+      const existingScore = parseFloat(attempt.score || '0');
+      const existingMax = parseFloat(attempt.maxScore || '') || actualMaxMarks;
+      const pct = existingMax > 0 ? (existingScore / existingMax) * 100 : 0;
+      return {
+        success: true,
+        score: existingScore.toFixed(2),
+        maxScore: existingMax.toFixed(2),
+        percentage: Math.round(pct * 10) / 10,
+        passed: !!attempt.passed,
+      };
+    }
+
+    const responses = await db.select().from(unifiedExamResponses)
+      .where(eq(unifiedExamResponses.attemptId, attemptId));
+
+    let totalScore = 0;
+    responses.forEach(r => { totalScore += parseFloat(r.marksAwarded as string || '0'); });
+
     const passingScore = parseFloat(exam?.passingScore || '50');
-    const totalMarks = parseFloat(exam?.totalMarks || '100');
-    const percentage = totalMarks > 0 ? (totalScore / totalMarks) * 100 : 0;
+    const percentage = actualMaxMarks > 0 ? (totalScore / actualMaxMarks) * 100 : 0;
+    const passed = percentage >= passingScore;
 
     await db.update(unifiedExamAttempts).set({
       endTime: new Date(),
-      status: 'completed',
+      status: submissionType === 'manual' ? 'completed' : 'auto_submitted',
+      submissionType,
       score: totalScore.toFixed(2),
-      passed: percentage >= passingScore,
+      maxScore: actualMaxMarks.toFixed(2),
+      passed,
     }).where(eq(unifiedExamAttempts.id, attemptId));
 
-    return { success: true, score: totalScore.toFixed(2), passed: percentage >= passingScore };
+    revalidatePath("/student/cbt");
+    return {
+      success: true,
+      score: totalScore.toFixed(2),
+      maxScore: actualMaxMarks.toFixed(2),
+      percentage: Math.round(percentage * 10) / 10,
+      passed,
+    };
   } catch (error: any) {
     return { success: false, error: error.message };
   }
@@ -590,8 +700,10 @@ export async function getAttemptWithRemainingTime(attemptId: number) {
     const exam = exams[0];
     const durationMs = (exam.durationMinutes || 60) * 60 * 1000;
     const extraMs = (attempt.extraTimeMinutes || 0) * 60 * 1000;
-    const elapsed = attempt.startTime ? Date.now() - new Date(attempt.startTime).getTime() : 0;
-    const remainingMs = Math.max(0, durationMs + extraMs - elapsed);
+    const maxTotalMs = durationMs + extraMs;
+    const rawElapsed = attempt.startTime ? Date.now() - new Date(attempt.startTime).getTime() : 0;
+    const elapsed = Math.max(0, rawElapsed);
+    const remainingMs = Math.min(maxTotalMs, Math.max(0, maxTotalMs - elapsed));
 
     return { ...attempt, durationMinutes: exam.durationMinutes, remainingMs, exam };
   } catch {
@@ -612,7 +724,6 @@ export async function getExamResults(examId: number) {
       externalCandidateId: unifiedExamAttempts.externalCandidateId,
       userName: users.name,
       userEmail: users.email,
-      userMatricNumber: users.matricNumber,
       score: unifiedExamAttempts.score,
       maxScore: unifiedExamAttempts.maxScore,
       passed: unifiedExamAttempts.passed,
@@ -723,7 +834,7 @@ export async function assignToExam(examId: number, taker: {
   externalCandidateId?: string;
 }) {
   try {
-    const allowed = await hasPermission("cbt.manage") || await hasRole("admin") || await hasRole("superadmin");
+    const allowed = await canManageCbt();
     if (!allowed) return { success: false, error: "Unauthorized" };
 
     // Check if already assigned
@@ -754,7 +865,7 @@ export async function assignToExam(examId: number, taker: {
 
 export async function assignStudentsByFilter(examId: number, filters: { studyMode?: string; level?: string }) {
   try {
-    const allowed = await hasPermission("cbt.manage") || await hasRole("admin") || await hasRole("superadmin");
+    const allowed = await canManageCbt();
     if (!allowed) return { success: false, error: "Unauthorized" };
 
     const { students } = await import("@/db/schema");
@@ -814,7 +925,6 @@ export async function getExamAssignments(examId: number) {
       externalCandidateId: unifiedExamAssignments.externalCandidateId,
       userName: users.name,
       userEmail: users.email,
-      userMatricNumber: users.matricNumber,
     }).from(unifiedExamAssignments)
       .leftJoin(users, eq(unifiedExamAssignments.userId, users.id))
       .where(eq(unifiedExamAssignments.examId, examId));
@@ -832,34 +942,188 @@ export async function getStudentExams(userId: number) {
       description: unifiedExams.description,
       durationMinutes: unifiedExams.durationMinutes,
       totalMarks: unifiedExams.totalMarks,
+      passingScore: unifiedExams.passingScore,
+      maxAttempts: unifiedExams.maxAttempts,
       contextType: unifiedExams.contextType,
       isActive: unifiedExams.isActive,
+      showResultsInstantly: unifiedExams.showResultsInstantly,
     })
     .from(unifiedExamAssignments)
     .innerJoin(unifiedExams, eq(unifiedExamAssignments.examId, unifiedExams.id))
     .where(and(eq(unifiedExamAssignments.userId, userId), eq(unifiedExams.isActive, true)));
 
-    // Get standalone exams that don't require assignment
-    const standalone = await db.select({
+    // Get open standalone or course exams that don't require explicit assignment
+    const openExams = await db.select({
       id: unifiedExams.id,
       title: unifiedExams.title,
       description: unifiedExams.description,
       durationMinutes: unifiedExams.durationMinutes,
       totalMarks: unifiedExams.totalMarks,
+      passingScore: unifiedExams.passingScore,
+      maxAttempts: unifiedExams.maxAttempts,
       contextType: unifiedExams.contextType,
       isActive: unifiedExams.isActive,
+      showResultsInstantly: unifiedExams.showResultsInstantly,
     })
     .from(unifiedExams)
-    .where(and(eq(unifiedExams.contextType, 'standalone'), eq(unifiedExams.requireAssignment, false), eq(unifiedExams.isActive, true)));
+    .where(and(
+      inArray(unifiedExams.contextType, ['standalone', 'course']),
+      eq(unifiedExams.requireAssignment, false),
+      eq(unifiedExams.isActive, true)
+    ));
 
     // Combine and deduplicate
-    const all = [...assigned, ...standalone];
+    const all = [...assigned, ...openExams];
     const unique = Array.from(new Map(all.map(item => [item.id, item])).values());
-    
-    return unique;
+    if (unique.length === 0) return [];
+
+    const examIds = unique.map(e => e.id);
+    const [allQuestions, userAttempts] = await Promise.all([
+      db.select({
+        examId: unifiedExamQuestions.examId,
+        points: unifiedExamQuestions.points,
+      }).from(unifiedExamQuestions).where(inArray(unifiedExamQuestions.examId, examIds)),
+      db.select().from(unifiedExamAttempts)
+        .where(and(eq(unifiedExamAttempts.userId, userId), inArray(unifiedExamAttempts.examId, examIds)))
+        .orderBy(desc(unifiedExamAttempts.id)),
+    ]);
+
+    return unique.map(exam => {
+      const qList = allQuestions.filter(q => q.examId === exam.id);
+      const computedMarks = qList.length > 0
+        ? qList.reduce((sum, q) => sum + parseFloat(q.points || "1"), 0)
+        : parseFloat(exam.totalMarks || "100");
+
+      const attemptsForExam = userAttempts.filter(a => a.examId === exam.id);
+      const inProgressAttempt = attemptsForExam.find(a => a.status === 'in_progress') || null;
+      const completedAttempts = attemptsForExam.filter(a =>
+        ['completed', 'auto_submitted', 'timed_out'].includes(a.status || '')
+      );
+      const latestCompleted = completedAttempts[0] || null;
+
+      return {
+        ...exam,
+        questionCount: qList.length,
+        totalMarks: computedMarks.toFixed(2),
+        maxAttempts: exam.maxAttempts || 1,
+        attemptsUsed: completedAttempts.length,
+        inProgressAttemptId: inProgressAttempt?.id || null,
+        latestAttempt: latestCompleted ? {
+          id: latestCompleted.id,
+          score: parseFloat(latestCompleted.score || '0'),
+          maxScore: parseFloat(latestCompleted.maxScore || '') || computedMarks,
+          passed: !!latestCompleted.passed,
+          status: latestCompleted.status,
+          endTime: latestCompleted.endTime,
+        } : null,
+      };
+    });
   } catch (error) {
     console.error("Error fetching student exams:", error);
     return [];
+  }
+}
+
+export async function getStudentAttemptResult(attemptId: number) {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) return { success: false, error: "Unauthorized" };
+    const sessionUserId = parseInt(session.user.id);
+
+    const attempts = await db.select().from(unifiedExamAttempts)
+      .where(eq(unifiedExamAttempts.id, attemptId)).limit(1);
+    if (attempts.length === 0) return { success: false, error: "Attempt not found" };
+
+    const attempt = attempts[0];
+    const isStaffOrAdmin = await canManageCbt();
+    if (attempt.userId !== sessionUserId && !isStaffOrAdmin) {
+      return { success: false, error: "Unauthorized to view this result" };
+    }
+
+    const [exam] = await db.select().from(unifiedExams)
+      .where(eq(unifiedExams.id, attempt.examId)).limit(1);
+    if (!exam) return { success: false, error: "Exam not found" };
+
+    const [studentUser] = attempt.userId
+      ? await db.select({
+          name: users.name,
+          email: users.email,
+        }).from(users).where(eq(users.id, attempt.userId)).limit(1)
+      : [null];
+
+    let studentMatric = (session.user as any)?.matricNumber || "N/A";
+    if (attempt.userId) {
+      try {
+        const { students } = await import("@/db/schema");
+        const [studentRec] = await db.select({
+          matricNumber: students.matricNumber,
+        }).from(students).where(eq(students.userId, attempt.userId)).limit(1);
+        if (studentRec?.matricNumber) studentMatric = studentRec.matricNumber;
+      } catch {
+        // Fallback to session matricNumber
+      }
+    }
+
+    const questions = await db.select().from(unifiedExamQuestions)
+      .where(eq(unifiedExamQuestions.examId, exam.id));
+    const responses = await db.select().from(unifiedExamResponses)
+      .where(eq(unifiedExamResponses.attemptId, attempt.id));
+
+    const responseMap = new Map(responses.map(r => [r.questionId, r]));
+    const maxMarks = await computeExamMaxMarks(exam.id, exam.totalMarks);
+    const score = parseFloat(attempt.score || '0');
+    const finalMax = parseFloat(attempt.maxScore || '') || maxMarks;
+    const percentage = finalMax > 0 ? (score / finalMax) * 100 : 0;
+
+    const breakdown = questions
+      .sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0))
+      .map(q => {
+        const resp = responseMap.get(q.id);
+        return {
+          questionId: q.id,
+          questionText: q.questionText,
+          questionType: q.questionType,
+          containsLatex: q.containsLatex,
+          points: parseFloat(q.points || '1'),
+          selectedAnswer: resp?.selectedAnswer ?? null,
+          correctAnswer: q.correctAnswer,
+          isCorrect: !!resp?.isCorrect,
+          marksAwarded: parseFloat(resp?.marksAwarded || '0'),
+          explanation: q.explanation,
+        };
+      });
+
+    return {
+      success: true,
+      data: {
+        attempt: {
+          id: attempt.id,
+          status: attempt.status,
+          score,
+          maxScore: finalMax,
+          percentage: Math.round(percentage * 10) / 10,
+          passed: !!attempt.passed,
+          startTime: attempt.startTime,
+          endTime: attempt.endTime,
+          tabSwitches: attempt.tabSwitches || 0,
+        },
+        exam: {
+          id: exam.id,
+          title: exam.title,
+          description: exam.description,
+          durationMinutes: exam.durationMinutes,
+          passingScore: parseFloat(exam.passingScore || '50'),
+        },
+        student: {
+          name: studentUser?.name || session.user.name || "Student",
+          email: studentUser?.email || session.user.email || "",
+          matricNumber: studentMatric,
+        },
+        breakdown,
+      },
+    };
+  } catch (error: any) {
+    return { success: false, error: error.message };
   }
 }
 
@@ -882,7 +1146,7 @@ export async function getExamsByContext(contextType: string, filters?: { courseI
 
 export async function grantExamExtraTime(attemptId: number, mins: number) {
   try {
-    const allowed = await hasPermission("cbt.manage") || await hasRole("admin") || await hasRole("superadmin");
+    const allowed = await canManageCbt();
     if (!allowed) return { success: false, error: "Unauthorized" };
 
     const attempts = await db.select().from(unifiedExamAttempts)
@@ -905,7 +1169,7 @@ export async function removeFromExam(examId: number, taker: {
   externalCandidateId?: string;
 }) {
   try {
-    const allowed = await hasPermission("cbt.manage") || await hasRole("admin") || await hasRole("superadmin");
+    const allowed = await canManageCbt();
     if (!allowed) return { success: false, error: "Unauthorized" };
 
     const conditions = [eq(unifiedExamAssignments.examId, examId)];

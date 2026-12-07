@@ -552,14 +552,12 @@ export function Sidebar({ enabledModules = {}, mobileOpen = false, onClose }: {
     };
 
     const isStudent = role === 'student' || role === 'applicant';
+    const sidebarBg = branchBranding?.secondaryColor || 'var(--brand-secondary, #0f172a)';
 
     const sidebarContent = (
-        <div 
-            className={cn(
-                "flex flex-col h-screen w-64 border-r",
-                isStudent ? "bg-white border-slate-100 text-slate-800 shadow-sm" : "text-white border-white/10"
-            )}
-            style={{ backgroundColor: branchBranding?.secondaryColor || 'var(--brand-secondary, #0f172a)' }}
+        <div
+            className="flex flex-col h-full min-h-screen w-64 border-r text-white border-white/10"
+            style={{ backgroundColor: sidebarBg }}
         >
             <div className="p-6">
                 <div className="flex items-center gap-3">
@@ -779,8 +777,14 @@ export function Sidebar({ enabledModules = {}, mobileOpen = false, onClose }: {
     return (
         <>
             {/* Desktop sidebar */}
-            <aside className="hidden md:block shrink-0 sticky top-0 h-screen" aria-label="Sidebar navigation">
-                {sidebarContent}
+            <aside
+                className="hidden md:flex md:flex-col shrink-0 w-64 min-h-screen self-stretch border-r border-white/10"
+                style={{ backgroundColor: sidebarBg }}
+                aria-label="Sidebar navigation"
+            >
+                <div className="sticky top-0 h-screen w-64 flex flex-col overflow-hidden">
+                    {sidebarContent}
+                </div>
             </aside>
 
             {/* Mobile sidebar drawer */}
@@ -793,7 +797,10 @@ export function Sidebar({ enabledModules = {}, mobileOpen = false, onClose }: {
                         aria-hidden="true"
                     />
                     {/* Drawer */}
-                    <div className="fixed inset-y-0 left-0 w-64 shadow-2xl shadow-black/50 animate-in slide-in-from-left duration-300">
+                    <div
+                        className="fixed inset-y-0 left-0 w-64 h-full shadow-2xl shadow-black/50 animate-in slide-in-from-left duration-300"
+                        style={{ backgroundColor: sidebarBg }}
+                    >
                         {sidebarContent}
                     </div>
                 </div>
