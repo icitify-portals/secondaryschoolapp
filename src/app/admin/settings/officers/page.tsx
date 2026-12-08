@@ -28,8 +28,17 @@ import {
     saveBranchStamp,
     clearUserSignature,
 } from "@/actions/officers";
-import { OFFICE_KEY_OPTIONS } from "@/services/SignatureService";
 import { viewableAssetUrl } from "@/lib/assets";
+
+const OFFICE_KEY_OPTIONS = [
+    { key: "principal", label: "Principal / Head Teacher", defaultTitle: "Principal" },
+    { key: "bursar", label: "Bursar / Accounts Officer", defaultTitle: "School Bursar" },
+    { key: "vice_principal_academics", label: "Vice Principal (Academics)", defaultTitle: "Vice Principal (Academics)" },
+    { key: "vice_principal_admin", label: "Vice Principal (Administration)", defaultTitle: "Vice Principal (Admin)" },
+    { key: "registrar", label: "Registrar / Exam Officer", defaultTitle: "Registrar / Exam Officer" },
+    { key: "proprietor", label: "Proprietor / Chairman", defaultTitle: "Proprietor" },
+    { key: "other", label: "Other Principal Officer", defaultTitle: "School Official" },
+] as const;
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
