@@ -15,6 +15,8 @@ import {
     MINISTRY_SKILLS_BEHAVIOURS_COLUMNS,
     computeGradeFromBands,
 } from "@/lib/report-templates-config";
+import { getPerformancePrincipalComment } from "@/lib/report-comments";
+import { viewableAssetUrl } from "@/lib/assets";
 
 function parseBreakdown(result: any): { breakdown: Record<string, number>; remark: string } {
     const out: Record<string, number> = {};
@@ -55,10 +57,28 @@ function unpackRemarksAndDossier(data: any) {
             // plain text
         }
     }
+    // Compute fallback average score for automatic performance-based Principal comment
+    const rawResults: any[] = Array.isArray(data?.results) ? data.results : [];
+    const avgFromData =
+        typeof data?.cumulativeAverage === "number" && data?.isThirdTermCumulative
+            ? data.cumulativeAverage
+            : rawResults.length > 0
+            ? Math.round(
+                  (rawResults.reduce((s, r) => s + Number(r?.totalScore ?? r?.score ?? 0), 0) /
+                      rawResults.length) *
+                      10
+              ) / 10
+            : 0;
+
+    const headTeacherComment =
+        String(rawRemarks.headTeacherComment || "").trim() ||
+        getPerformancePrincipalComment(avgFromData, Boolean(data?.isThirdTermCumulative || String(data?.term) === "3"));
+
     return {
         remarks: {
             ...rawRemarks,
             classTeacherComment,
+            headTeacherComment,
             anecdote: rawRemarks.anecdote || dossier.anecdote || "",
         },
         vitals: { ...(dossier.vitals || {}), ...(data?.vitals || {}) },
@@ -411,15 +431,52 @@ export const WeeklyProgressReportCard: React.FC<{
                         {remarks.classTeacherComment || ""}
                     </div>
                     <span className="font-bold whitespace-nowrap ml-2">SIGNATURE:</span>
-                    <div className="w-36 border-b border-slate-800 pb-0.5" />
+                    <div className="w-40 border-b border-slate-800 pb-0.5 flex flex-col items-center justify-end min-h-[30px]">
+                        {data?.signatories?.classTeacher?.signatureUrl && (
+                            <img
+                                src={viewableAssetUrl(data.signatories.classTeacher.signatureUrl)}
+                                alt="Class Teacher Signature"
+                                className="h-8 max-w-full object-contain"
+                            />
+                        )}
+                        {data?.signatories?.classTeacher?.fullName && (
+                            <span className="text-[9px] font-bold text-slate-600 leading-none">
+                                {data.signatories.classTeacher.fullName}
+                            </span>
+                        )}
+                    </div>
                 </div>
                 <div className="flex flex-col md:flex-row md:items-end gap-2">
-                    <span className="font-bold whitespace-nowrap">(II) HEAD TEACHER:</span>
+                    <span className="font-bold whitespace-nowrap">
+                        (II) {(data?.signatories?.principal?.officeTitle || "HEAD TEACHER").toUpperCase()}:
+                    </span>
                     <div className="flex-1 border-b border-slate-800 pb-0.5 min-h-[20px] font-medium">
                         {remarks.headTeacherComment || ""}
                     </div>
                     <span className="font-bold whitespace-nowrap ml-2">SIGNATURE:</span>
-                    <div className="w-36 border-b border-slate-800 pb-0.5" />
+                    <div className="w-44 border-b border-slate-800 pb-0.5 flex items-end justify-center gap-1.5 min-h-[34px]">
+                        <div className="flex flex-col items-center">
+                            {data?.signatories?.principal?.signatureUrl && (
+                                <img
+                                    src={viewableAssetUrl(data.signatories.principal.signatureUrl)}
+                                    alt="Principal Signature"
+                                    className="h-8 max-w-[110px] object-contain"
+                                />
+                            )}
+                            {data?.signatories?.principal?.fullName && (
+                                <span className="text-[9px] font-bold text-slate-600 leading-none">
+                                    {data.signatories.principal.fullName}
+                                </span>
+                            )}
+                        </div>
+                        {data?.signatories?.schoolStampUrl && (
+                            <img
+                                src={viewableAssetUrl(data.signatories.schoolStampUrl)}
+                                alt="School Stamp"
+                                className="h-10 w-10 object-contain opacity-90"
+                            />
+                        )}
+                    </div>
                 </div>
                 <div className="flex items-end gap-2 pt-1">
                     <span className="font-bold whitespace-nowrap">(III) NEXT TERM BEGINS:</span>
@@ -665,12 +722,79 @@ export const AnnualProgressReportCard: React.FC<{
                 <span>1. VERY POOR</span>
             </div>
 
-            <div className="mt-8 flex justify-end">
-                <div className="text-center w-56">
-                    <div className="border-b border-slate-900 mb-1 h-6" />
-                    <p className="text-[11px] font-bold">Sign of Head Teacher and Official Stamp</p>
-                </div>
-            </div>
+            {/* Annual Class Teacher & Principal Remarks */}
+            {(() => {
+                const { remarks: annualRemarks } = unpackRemarksAndDossier(data);
+                return (
+                    <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-[11px]">
+                        <div className="border border-slate-800 rounded-lg p-3 space-y-1.5 bg-slate-50/50">
+                            <div className="flex items-center justify-between">
+                                <span className="text-[10px] font-black uppercase text-slate-800">
+                                    Class Teacher&apos;s Comment
+                                </span>
+                                <span className="text-[9px] font-bold text-slate-500">
+                                    Class Activities &amp; Behaviour
+                                </span>
+                            </div>
+                            <p className="min-h-[28px] font-medium italic text-slate-800">
+                                {annualRemarks.classTeacherComment || "—"}
+                            </p>
+                            <div className="border-t border-slate-300 pt-1.5 text-[10px] text-slate-500 flex items-end justify-between gap-2">
+                                <div>
+                                    {data?.signatories?.classTeacher?.fullName && (
+                                        <p className="text-[10px] font-black text-slate-800">{data.signatories.classTeacher.fullName}</p>
+                                    )}
+                                    <span>Class Teacher Signature &amp; Date</span>
+                                </div>
+                                {data?.signatories?.classTeacher?.signatureUrl && (
+                                    <img
+                                        src={viewableAssetUrl(data.signatories.classTeacher.signatureUrl)}
+                                        alt="Class Teacher Signature"
+                                        className="h-9 max-w-[110px] object-contain"
+                                    />
+                                )}
+                            </div>
+                        </div>
+                        <div className="border border-slate-800 rounded-lg p-3 space-y-1.5 bg-slate-50/50">
+                            <div className="flex items-center justify-between">
+                                <span className="text-[10px] font-black uppercase text-slate-800">
+                                    {data?.signatories?.principal?.officeTitle || "Principal / Head Teacher"}&apos;s Comment
+                                </span>
+                                <span className="text-[9px] font-bold text-slate-500">
+                                    Academic Performance
+                                </span>
+                            </div>
+                            <p className="min-h-[28px] font-medium italic text-slate-800">
+                                {annualRemarks.headTeacherComment || "—"}
+                            </p>
+                            <div className="border-t border-slate-300 pt-1.5 text-[10px] text-slate-500 flex items-end justify-between gap-2">
+                                <div>
+                                    {data?.signatories?.principal?.fullName && (
+                                        <p className="text-[10px] font-black text-slate-800">{data.signatories.principal.fullName}</p>
+                                    )}
+                                    <span>Sign &amp; Stamp · Next Term: {annualRemarks.nextTermStarts || "—"}</span>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                    {data?.signatories?.principal?.signatureUrl && (
+                                        <img
+                                            src={viewableAssetUrl(data.signatories.principal.signatureUrl)}
+                                            alt="Principal Signature"
+                                            className="h-9 max-w-[110px] object-contain"
+                                        />
+                                    )}
+                                    {data?.signatories?.schoolStampUrl && (
+                                        <img
+                                            src={viewableAssetUrl(data.signatories.schoolStampUrl)}
+                                            alt="School Stamp"
+                                            className="h-11 w-11 object-contain opacity-90"
+                                        />
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
         </div>
     );
 };
@@ -1299,19 +1423,77 @@ export const SecondaryStandardReportCard: React.FC<{
 
             {/* Remarks */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 text-[11px]">
-                <div className="border border-slate-300 rounded-lg p-3 space-y-2">
-                    <div className="text-[10px] font-black uppercase text-slate-500">Form Teacher&apos;s Remark</div>
-                    <p className="min-h-[28px] font-medium">{remarks.classTeacherComment || "—"}</p>
-                    <div className="border-t border-slate-200 pt-1 text-[10px] text-slate-500">
-                        Signature &amp; Date
+                <div className="border border-emerald-200 bg-emerald-50/30 rounded-xl p-3.5 space-y-2">
+                    <div className="flex items-center justify-between">
+                        <div className="text-[10px] font-black uppercase text-emerald-900">
+                            Class / Form Teacher&apos;s Comment
+                        </div>
+                        <span className="text-[9px] font-bold text-emerald-700">
+                            Class Activities &amp; Behaviour
+                        </span>
+                    </div>
+                    <p className="min-h-[34px] font-medium italic text-slate-800 leading-relaxed">
+                        {remarks.classTeacherComment || "—"}
+                    </p>
+                    <div className="border-t border-emerald-200/70 pt-1.5 text-[10px] text-slate-500 flex items-end justify-between gap-2">
+                        <div>
+                            {data?.signatories?.classTeacher?.fullName && (
+                                <p className="text-[10px] font-black text-slate-900">
+                                    {data.signatories.classTeacher.fullName}
+                                </p>
+                            )}
+                            <span>Signature &amp; Date</span>
+                        </div>
+                        {data?.signatories?.classTeacher?.signatureUrl ? (
+                            <img
+                                src={viewableAssetUrl(data.signatories.classTeacher.signatureUrl)}
+                                alt="Class Teacher Signature"
+                                className="h-9 max-w-[115px] object-contain"
+                            />
+                        ) : (
+                            <span>__________________</span>
+                        )}
                     </div>
                 </div>
-                <div className="border border-slate-300 rounded-lg p-3 space-y-2">
-                    <div className="text-[10px] font-black uppercase text-slate-500">Principal&apos;s Remark &amp; Stamp</div>
-                    <p className="min-h-[28px] font-medium">{remarks.headTeacherComment || "—"}</p>
-                    <div className="border-t border-slate-200 pt-1 text-[10px] text-slate-500 flex justify-between">
-                        <span>Signature &amp; Stamp</span>
-                        <span>Next Term: {remarks.nextTermStarts || "—"}</span>
+                <div className="border border-blue-200 bg-blue-50/30 rounded-xl p-3.5 space-y-2">
+                    <div className="flex items-center justify-between">
+                        <div className="text-[10px] font-black uppercase text-blue-950">
+                            {data?.signatories?.principal?.officeTitle || "Principal"}&apos;s Comment &amp; Stamp
+                        </div>
+                        <span className="text-[9px] font-bold text-blue-700">
+                            Academic Performance
+                        </span>
+                    </div>
+                    <p className="min-h-[34px] font-medium italic text-slate-800 leading-relaxed">
+                        {remarks.headTeacherComment || "—"}
+                    </p>
+                    <div className="border-t border-blue-200/70 pt-1.5 text-[10px] text-slate-500 flex items-end justify-between gap-2">
+                        <div>
+                            {data?.signatories?.principal?.fullName && (
+                                <p className="text-[10px] font-black text-slate-900">
+                                    {data.signatories.principal.fullName}
+                                </p>
+                            )}
+                            <span>Signature &amp; Stamp · Next Term: {remarks.nextTermStarts || "—"}</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                            {data?.signatories?.principal?.signatureUrl ? (
+                                <img
+                                    src={viewableAssetUrl(data.signatories.principal.signatureUrl)}
+                                    alt="Principal Signature"
+                                    className="h-9 max-w-[115px] object-contain"
+                                />
+                            ) : (
+                                <span>__________________</span>
+                            )}
+                            {data?.signatories?.schoolStampUrl && (
+                                <img
+                                    src={viewableAssetUrl(data.signatories.schoolStampUrl)}
+                                    alt="Official School Stamp"
+                                    className="h-11 w-11 object-contain opacity-90"
+                                />
+                            )}
+                        </div>
                     </div>
                 </div>
             </div>

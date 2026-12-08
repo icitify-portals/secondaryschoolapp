@@ -1,8 +1,10 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import type { StudentReportSnapshot } from "@/actions/k12-result-governance";
+import { getPerformancePrincipalComment } from "@/lib/report-comments";
+import { fetchImageAsDataUrl, drawPdfSignatureBlock } from "@/lib/pdf-signature-helper";
 
-function renderReportPage(doc: jsPDF, r: StudentReportSnapshot, isFrozenPdf: boolean) {
+async function renderReportPage(doc: jsPDF, r: StudentReportSnapshot, isFrozenPdf: boolean) {
     const pageWidth = doc.internal.pageSize.getWidth();
 
     // Header banner
@@ -94,13 +96,125 @@ function renderReportPage(doc: jsPDF, r: StudentReportSnapshot, isFrozenPdf: boo
         margin: { left: 14, right: 14 },
     });
 
-    // Signatures footer
-    const finalY = Math.min(255, (doc as any).lastAutoTable.finalY + 14);
-    doc.setTextColor(51, 65, 85);
+    // Compact Attendance & Traits Strip (if recorded)
+    let cursorY = ((doc as any).lastAutoTable?.finalY || 140) + 6;
+    if (r.attendance && (r.attendance.daysOpen > 0 || r.attendance.daysPresent > 0)) {
+        doc.setFillColor(248, 250, 252);
+        doc.setDrawColor(203, 213, 225);
+        doc.roundedRect(14, cursorY, pageWidth - 28, 10, 1.5, 1.5, "FD");
+        doc.setFontSize(8);
+        doc.setTextColor(30, 41, 59);
+        doc.setFont("helvetica", "bold");
+        const attText = `Attendance:  Days Opened: ${r.attendance.daysOpen}   |   Days Present: ${r.attendance.daysPresent}   |   Days Absent: ${r.attendance.daysAbsent}${
+            r.attendance.nextTermStarts ? `   |   Next Term Begins: ${r.attendance.nextTermStarts}` : ""
+        }`;
+        doc.text(attText, 18, cursorY + 6.3);
+        cursorY += 14;
+    }
+
+    if (r.behaviors && r.behaviors.length > 0 && cursorY < 205) {
+        const half = Math.ceil(Math.min(r.behaviors.length, 10) / 2);
+        const leftItems = r.behaviors.slice(0, half);
+        const rightItems = r.behaviors.slice(half, half * 2);
+        const traitRows = leftItems.map((left, i) => {
+            const right = rightItems[i];
+            return [
+                left.name,
+                `${left.score} / 5`,
+                right ? right.name : "",
+                right ? `${right.score} / 5` : "",
+            ];
+        });
+        autoTable(doc, {
+            startY: cursorY,
+            head: [["Affective / Psychomotor Trait", "Rating", "Affective / Psychomotor Trait", "Rating"]],
+            body: traitRows,
+            theme: "grid",
+            headStyles: { fillColor: [51, 65, 85], textColor: 255, fontSize: 7.5, fontStyle: "bold" },
+            bodyStyles: { fontSize: 7.5, textColor: [30, 41, 59], cellPadding: 1.6 },
+            columnStyles: {
+                1: { cellWidth: 18, halign: "center", fontStyle: "bold" },
+                3: { cellWidth: 18, halign: "center", fontStyle: "bold" },
+            },
+            margin: { left: 14, right: 14 },
+        });
+        cursorY = ((doc as any).lastAutoTable?.finalY || cursorY + 25) + 6;
+    }
+
+    // Official Remarks & Comments Box (Class Teacher + Principal)
+    const teacherComment =
+        (r.classTeacherComment || "").trim() ||
+        "Shows steady engagement in classroom activities and maintains good conduct.";
+    const principalComment =
+        (r.principalComment || "").trim() ||
+        getPerformancePrincipalComment(r.averageScore, r.term === 3);
+
+    const maxTextWidth = pageWidth - 36;
+    doc.setFont("helvetica", "normal");
     doc.setFontSize(8.5);
+    const teacherLines = doc.splitTextToSize(teacherComment, maxTextWidth);
+    const principalLines = doc.splitTextToSize(principalComment, maxTextWidth);
+    const boxHeight = Math.max(28, 14 + (teacherLines.length + principalLines.length) * 4.2 + 8);
+
+    if (cursorY + boxHeight + 22 > doc.internal.pageSize.getHeight() - 12) {
+        doc.addPage();
+        cursorY = 18;
+    }
+
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(148, 163, 184);
+    doc.roundedRect(14, cursorY, pageWidth - 28, boxHeight, 2, 2, "FD");
+
+    let textY = cursorY + 6;
     doc.setFont("helvetica", "bold");
-    doc.text("Class Teacher's Signature & Date: _________________________", 14, finalY);
-    doc.text("Principal's Signature & Stamp: _________________________", 115, finalY);
+    doc.setFontSize(8);
+    doc.setTextColor(30, 58, 138);
+    doc.text("CLASS TEACHER'S COMMENT (Class Activities & General Behaviour):", 18, textY);
+    textY += 4.5;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text(teacherLines, 18, textY);
+    textY += teacherLines.length * 4.2 + 3.5;
+
+    doc.setDrawColor(226, 232, 240);
+    doc.line(18, textY - 2, pageWidth - 18, textY - 2);
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8);
+    doc.setTextColor(30, 58, 138);
+    doc.text("PRINCIPAL'S COMMENT (Academic Performance):", 18, textY + 2);
+    textY += 6.5;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text(principalLines, 18, textY);
+
+    // Signatures footer (pulling uploaded Class Teacher, Principal & Per-Branch Stamp)
+    const [teacherSigData, principalSigData, stampData] = await Promise.all([
+        fetchImageAsDataUrl(r.signatories?.classTeacher?.signatureUrl),
+        fetchImageAsDataUrl(r.signatories?.principal?.signatureUrl),
+        fetchImageAsDataUrl(r.signatories?.schoolStampUrl),
+    ]);
+
+    const finalY = Math.min(doc.internal.pageSize.getHeight() - 22, cursorY + boxHeight + 20);
+    drawPdfSignatureBlock(doc, {
+        x: 16,
+        y: finalY,
+        width: 72,
+        name: r.signatories?.classTeacher?.fullName || null,
+        label: "Class Teacher's Signature & Date",
+        signatureDataUrl: teacherSigData,
+    });
+    drawPdfSignatureBlock(doc, {
+        x: pageWidth - 88,
+        y: finalY,
+        width: 72,
+        name: r.signatories?.principal?.fullName || null,
+        label: `${r.signatories?.principal?.officeTitle || "Principal"}'s Signature & Stamp`,
+        signatureDataUrl: principalSigData,
+        stampDataUrl: stampData,
+    });
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7.5);
@@ -113,20 +227,20 @@ function renderReportPage(doc: jsPDF, r: StudentReportSnapshot, isFrozenPdf: boo
     );
 }
 
-export function downloadSingleStudentReportPdf(report: StudentReportSnapshot, isFrozenPdf: boolean) {
+export async function downloadSingleStudentReportPdf(report: StudentReportSnapshot, isFrozenPdf: boolean) {
     const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-    renderReportPage(doc, report, isFrozenPdf);
+    await renderReportPage(doc, report, isFrozenPdf);
     const safeName = `${report.matricNumber || report.studentName}_Term${report.term}_Report.pdf`.replace(/[^a-zA-Z0-9._-]/g, "_");
     doc.save(safeName);
 }
 
-export function downloadClassReportsPdfPacket(reports: StudentReportSnapshot[], className: string, term: number, isFrozenPdf: boolean) {
+export async function downloadClassReportsPdfPacket(reports: StudentReportSnapshot[], className: string, term: number, isFrozenPdf: boolean) {
     if (!reports || reports.length === 0) return;
     const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-    reports.forEach((r, idx) => {
+    for (let idx = 0; idx < reports.length; idx++) {
         if (idx > 0) doc.addPage();
-        renderReportPage(doc, r, isFrozenPdf);
-    });
+        await renderReportPage(doc, reports[idx], isFrozenPdf);
+    }
     const safeName = `${className}_Term${term}_All_Report_Cards.pdf`.replace(/[^a-zA-Z0-9._-]/g, "_");
     doc.save(safeName);
 }

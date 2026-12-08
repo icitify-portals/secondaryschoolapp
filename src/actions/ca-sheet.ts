@@ -28,6 +28,10 @@ import {
     computeAndRankCaSheet,
     round2,
 } from "@/lib/ca-sheet-types";
+import {
+    getClassTeacherSignatory,
+    getSubjectTeacherSignatory,
+} from "@/services/SignatureService";
 
 async function ensureCaSheetTables() {
     await db.execute(sql`
@@ -939,6 +943,11 @@ export async function getCaSheetData(params: {
             };
         });
 
+        const [subjectSig, classSig] = await Promise.all([
+            getSubjectTeacherSignatory(params.groupId, params.courseId),
+            getClassTeacherSignatory(params.groupId),
+        ]);
+
         return {
             success: true,
             permissions: {
@@ -949,8 +958,10 @@ export async function getCaSheetData(params: {
                 isAdmin,
             },
             meta: {
-                teacherName: assignedTeacher?.name || session?.user?.name || "Subject Teacher",
-                classTeacherName: classTeacher?.name || "Not Assigned",
+                teacherName: subjectSig?.fullName || assignedTeacher?.name || session?.user?.name || "Subject Teacher",
+                teacherSignatureUrl: subjectSig?.signatureUrl || null,
+                classTeacherName: classSig?.fullName || classTeacher?.name || "Not Assigned",
+                classTeacherSignatureUrl: classSig?.signatureUrl || null,
                 className: group.name,
                 subjectName: course.name,
                 subjectCode: course.code,

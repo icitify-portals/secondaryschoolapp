@@ -16,6 +16,8 @@ import {
     affectiveTraits,
     behavioralScores,
     reportRemarks,
+    enrollments,
+    results,
 } from "@/db/schema";
 import { eq, and, asc, desc } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
@@ -826,8 +828,36 @@ export async function getStudentDossierEntry(
             }
         }
 
+        const termInt = parseInt(term, 10) || 1;
+        const scoreRows = await db
+            .select({
+                totalScore: results.totalScore,
+            })
+            .from(enrollments)
+            .innerJoin(results, eq(results.enrollmentId, enrollments.id))
+            .where(
+                and(
+                    eq(enrollments.studentId, studentId),
+                    eq(enrollments.sessionId, sessionId),
+                    eq(enrollments.semester, termInt)
+                )
+            );
+
+        const validScores = scoreRows
+            .map((r) => Number(r.totalScore || 0))
+            .filter((v) => v > 0);
+        const totalScore = Math.round(validScores.reduce((a, b) => a + b, 0) * 10) / 10;
+        const subjectsCount = validScores.length;
+        const averageScore =
+            subjectsCount > 0 ? Math.round((totalScore / subjectsCount) * 10) / 10 : 0;
+
         return {
             success: true,
+            performance: {
+                averageScore,
+                totalScore,
+                subjectsCount,
+            },
             dossier: {
                 daysOpen: remarkRow?.daysOpen ?? 65,
                 daysPresent: remarkRow?.daysPresent ?? 0,
@@ -988,7 +1018,10 @@ export async function saveStudentDossierEntry(payload: {
                 .update(reportRemarks)
                 .set({
                     classTeacherComment: storedComment,
-                    headTeacherComment: payload.headTeacherComment ?? undefined,
+                    headTeacherComment:
+                        payload.headTeacherComment !== undefined
+                            ? payload.headTeacherComment.trim() || null
+                            : undefined,
                     daysOpen: payload.daysOpen,
                     daysPresent: payload.daysPresent,
                     daysAbsent: payload.daysAbsent,
@@ -1002,7 +1035,7 @@ export async function saveStudentDossierEntry(payload: {
                 sessionId: payload.sessionId,
                 term: payload.term,
                 classTeacherComment: storedComment,
-                headTeacherComment: payload.headTeacherComment || null,
+                headTeacherComment: payload.headTeacherComment?.trim() || null,
                 daysOpen: payload.daysOpen,
                 daysPresent: payload.daysPresent,
                 daysAbsent: payload.daysAbsent,
@@ -1013,6 +1046,9 @@ export async function saveStudentDossierEntry(payload: {
 
         revalidatePath("/staff/class-dossier");
         revalidatePath("/staff/dashboard");
+        revalidatePath("/admin/k12/view-result");
+        revalidatePath("/admin/k12/reports");
+        revalidatePath("/student/report-card");
         return { success: true };
     } catch (error: any) {
         return { success: false, error: error?.message || "Failed to save report card dossier" };

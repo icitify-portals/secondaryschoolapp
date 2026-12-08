@@ -15,6 +15,9 @@ import {
     RefreshCw,
     X,
     CheckCircle2,
+    MessageSquare,
+    Sparkles,
+    Save,
 } from "lucide-react";
 import {
     getResultGovernanceBootstrap,
@@ -22,8 +25,14 @@ import {
     convertClassResultsToPdf,
     revertClassResultsToNormal,
     toggleStudentResultVisibility,
+    saveAdminReportComments,
     type StudentReportSnapshot,
 } from "@/actions/k12-result-governance";
+import {
+    CLASS_TEACHER_COMMENT_BANK,
+    PRINCIPAL_COMMENT_BANK,
+    getPerformancePrincipalComment,
+} from "@/lib/report-comments";
 import {
     downloadSingleStudentReportPdf,
     downloadClassReportsPdfPacket,
@@ -45,6 +54,52 @@ export default function ViewResultPage() {
     }>({ mode: "normal", isVisibleToStudents: false, convertedAt: null });
     const [reports, setReports] = useState<StudentReportSnapshot[]>([]);
     const [previewReport, setPreviewReport] = useState<StudentReportSnapshot | null>(null);
+    const [editTeacherComment, setEditTeacherComment] = useState("");
+    const [editPrincipalComment, setEditPrincipalComment] = useState("");
+    const [savingComments, setSavingComments] = useState(false);
+
+    const openPreview = (r: StudentReportSnapshot) => {
+        setPreviewReport(r);
+        setEditTeacherComment(r.classTeacherComment || "");
+        setEditPrincipalComment(r.isPrincipalCommentAuto ? "" : r.principalComment || "");
+    };
+
+    const handleSaveComments = async () => {
+        if (!previewReport) return;
+        setSavingComments(true);
+        try {
+            const res = await saveAdminReportComments({
+                studentId: previewReport.studentId,
+                groupId,
+                sessionId,
+                term,
+                classTeacherComment: editTeacherComment,
+                principalComment: editPrincipalComment,
+            });
+            if (res.success) {
+                toast.success(res.message);
+                const autoPrincipal = getPerformancePrincipalComment(
+                    previewReport.averageScore,
+                    previewReport.term === 3
+                );
+                const resolvedPrincipal = editPrincipalComment.trim() || autoPrincipal;
+                const updated: StudentReportSnapshot = {
+                    ...previewReport,
+                    classTeacherComment: editTeacherComment.trim(),
+                    principalComment: resolvedPrincipal,
+                    isPrincipalCommentAuto: !editPrincipalComment.trim(),
+                };
+                setPreviewReport(updated);
+                setReports((prev) =>
+                    prev.map((item) => (item.studentId === updated.studentId ? updated : item))
+                );
+            } else {
+                toast.error(res.error || "Failed to save comments.");
+            }
+        } finally {
+            setSavingComments(false);
+        }
+    };
 
     useEffect(() => {
         getResultGovernanceBootstrap().then((res) => {
@@ -311,7 +366,7 @@ export default function ViewResultPage() {
                                         <td className="py-3 px-4">
                                             <div className="flex items-center justify-end gap-2">
                                                 <button
-                                                    onClick={() => setPreviewReport(r)}
+                                                    onClick={() => openPreview(r)}
                                                     className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-700"
                                                 >
                                                     <Eye className="h-3.5 w-3.5 text-blue-600" />
@@ -399,6 +454,133 @@ export default function ViewResultPage() {
                                     )}
                                 </tbody>
                             </table>
+
+                            {/* Class Teacher & Principal Comments (View + Overwrite) */}
+                            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                                <div className="flex items-center justify-between">
+                                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+                                        <MessageSquare className="h-4 w-4 text-blue-600" />
+                                        Official Report Card Comments
+                                    </h4>
+                                    {isFrozenPdf && (
+                                        <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                                            Locked in PDF Mode (Revert to edit)
+                                        </span>
+                                    )}
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    {/* Class Teacher Comment */}
+                                    <div className="rounded-xl bg-white border border-emerald-200 p-3 space-y-2">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <label className="text-[10px] font-black uppercase text-emerald-900">
+                                                Class Teacher&apos;s Comment
+                                            </label>
+                                            <span className="text-[10px] text-emerald-700 font-semibold">Activities &amp; Behaviour</span>
+                                        </div>
+                                        {!isFrozenPdf && (
+                                            <select
+                                                value=""
+                                                onChange={(e) => {
+                                                    if (e.target.value) setEditTeacherComment(e.target.value);
+                                                }}
+                                                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] font-semibold text-slate-700"
+                                            >
+                                                <option value="">Insert pre-loaded classroom/behaviour comment...</option>
+                                                {CLASS_TEACHER_COMMENT_BANK.map((grp) => (
+                                                    <optgroup key={grp.category} label={grp.category}>
+                                                        {grp.comments.map((c, idx) => (
+                                                            <option key={idx} value={c}>
+                                                                {c.slice(0, 75)}{c.length > 75 ? "..." : ""}
+                                                            </option>
+                                                        ))}
+                                                    </optgroup>
+                                                ))}
+                                            </select>
+                                        )}
+                                        <textarea
+                                            rows={3}
+                                            disabled={isFrozenPdf}
+                                            value={editTeacherComment}
+                                            onChange={(e) => setEditTeacherComment(e.target.value)}
+                                            placeholder="Enter or pick a Class Teacher comment..."
+                                            className="w-full rounded-lg border border-slate-200 p-2 text-xs text-slate-800 disabled:bg-slate-50"
+                                        />
+                                    </div>
+
+                                    {/* Principal Comment */}
+                                    <div className="rounded-xl bg-white border border-blue-200 p-3 space-y-2">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <label className="text-[10px] font-black uppercase text-blue-950">
+                                                Principal&apos;s Comment
+                                            </label>
+                                            {!isFrozenPdf && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setEditPrincipalComment(
+                                                            getPerformancePrincipalComment(
+                                                                previewReport.averageScore,
+                                                                previewReport.term === 3
+                                                            )
+                                                        )
+                                                    }
+                                                    className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 hover:underline"
+                                                >
+                                                    <Sparkles className="h-3 w-3" />
+                                                    Auto-fill ({previewReport.averageScore.toFixed(0)}%)
+                                                </button>
+                                            )}
+                                        </div>
+                                        {!isFrozenPdf && (
+                                            <select
+                                                value=""
+                                                onChange={(e) => {
+                                                    if (e.target.value) setEditPrincipalComment(e.target.value);
+                                                }}
+                                                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] font-semibold text-slate-700"
+                                            >
+                                                <option value="">Insert pre-loaded Principal comment...</option>
+                                                {PRINCIPAL_COMMENT_BANK.map((grp) => (
+                                                    <optgroup key={grp.category} label={grp.category}>
+                                                        {grp.comments.map((c, idx) => (
+                                                            <option key={idx} value={c}>
+                                                                {c.slice(0, 75)}{c.length > 75 ? "..." : ""}
+                                                            </option>
+                                                        ))}
+                                                    </optgroup>
+                                                ))}
+                                            </select>
+                                        )}
+                                        <textarea
+                                            rows={3}
+                                            disabled={isFrozenPdf}
+                                            value={
+                                                isFrozenPdf
+                                                    ? previewReport.principalComment || ""
+                                                    : editPrincipalComment
+                                            }
+                                            onChange={(e) => setEditPrincipalComment(e.target.value)}
+                                            placeholder={`Auto (${previewReport.averageScore.toFixed(1)}%): ${getPerformancePrincipalComment(previewReport.averageScore, previewReport.term === 3)}`}
+                                            className="w-full rounded-lg border border-slate-200 p-2 text-xs text-slate-800 disabled:bg-slate-50"
+                                        />
+                                    </div>
+                                </div>
+
+                                {!isFrozenPdf && (
+                                    <div className="flex justify-end">
+                                        <button
+                                            type="button"
+                                            disabled={savingComments}
+                                            onClick={handleSaveComments}
+                                            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-3.5 py-1.5 text-xs font-bold"
+                                        >
+                                            <Save className="h-3.5 w-3.5" />
+                                            {savingComments ? "Saving..." : "Save Comments"}
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
                         </div>
                         <div className="p-4 border-t border-slate-100 flex justify-end gap-2">
                             <button

@@ -80,7 +80,7 @@ const applicantMenuItems: MenuItem[] = [
 ];
 
 const studentMenuItems: MenuItem[] = [
-    { name: "Dashboard", icon: LayoutDashboard, href: "/dashboard" },
+    { name: "Dashboard", icon: LayoutDashboard, href: "/student" },
     { name: "School Fees & Receipts", icon: Wallet, href: "/student/fees" },
     { name: "Assignments", icon: FileText, href: "/student/assignments" },
     { name: "Report Card", icon: Award, href: "/student/report-card" },
@@ -149,6 +149,7 @@ const adminMenuItems: MenuItem[] = [
         name: "Portal Settings",
         icon: Settings,
         subItems: [
+            { name: "Principal Officers & Signatures", href: "/admin/settings/officers" },
             { name: "System Settings", href: "/admin/settings" },
             { name: "System Backup", href: "/admin/system/backup" },
         ]
@@ -629,7 +630,7 @@ export function Sidebar({ enabledModules = {}, mobileOpen = false, onClose }: {
                         ) : (
                             <div className="w-full text-xs font-bold rounded-lg p-2 border bg-slate-800/80 text-white border-white/10 flex items-center justify-between gap-2">
                                 <span className="truncate">{activeUnit?.name || "Minaret School"}</span>
-                                <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">
+                                <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-indigo-500/25 text-indigo-200 shrink-0">
                                     Assigned
                                 </span>
                             </div>
@@ -716,56 +717,58 @@ export function Sidebar({ enabledModules = {}, mobileOpen = false, onClose }: {
                 })}
             </nav>
 
-            <div className={cn(
-                "p-4 mt-auto space-y-1 relative z-10",
-                isStudent ? "bg-emerald-900 text-white" : "border-t border-slate-800"
-            )}>
+            <div className="p-4 mt-auto space-y-1 relative z-10 border-t border-white/10">
                 <Link
                     href="/"
                     className={cn(
-                        "flex items-center gap-3 px-3 py-2 rounded-lg transition-all font-medium text-sm",
-                        isStudent ? "text-emerald-100 hover:bg-emerald-800 hover:text-white" : "text-slate-300 hover:bg-slate-800"
+                        "flex items-center gap-3 px-3 py-2 rounded-xl transition-all font-semibold text-sm group",
+                        pathname === "/"
+                            ? "text-white bg-indigo-600 shadow-lg shadow-indigo-600/20"
+                            : "text-white/85 hover:bg-white/10 hover:text-white"
                     )}
                 >
-                    <Globe className={cn("w-5 h-5", isStudent ? "text-emerald-300" : "text-slate-400")} />
+                    <Globe className="w-5 h-5 text-slate-400 group-hover:text-indigo-300" />
                     <span>Public Homepage</span>
                 </Link>
                 <Link
                     href="/notifications"
                     className={cn(
-                        "flex items-center gap-3 px-3 py-2 rounded-lg transition-all font-medium text-sm",
-                        isStudent ? "text-blue-100 hover:bg-blue-800 hover:text-white" : "text-slate-300 hover:bg-slate-800"
+                        "flex items-center gap-3 px-3 py-2 rounded-xl transition-all font-semibold text-sm group",
+                        pathname === "/notifications"
+                            ? "text-white bg-indigo-600 shadow-lg shadow-indigo-600/20"
+                            : "text-white/85 hover:bg-white/10 hover:text-white"
                     )}
                 >
-                    <Bell className={cn("w-5 h-5", isStudent ? "text-amber-300" : "text-amber-400")} />
+                    <Bell className="w-5 h-5 text-slate-400 group-hover:text-indigo-300" />
                     <span>Notifications</span>
                 </Link>
                 <Link
                     href="/account"
                     className={cn(
-                        "flex items-center gap-3 px-3 py-2 rounded-lg transition-all font-medium text-sm",
-                        isStudent ? "text-blue-100 hover:bg-blue-800 hover:text-white" : "text-slate-300 hover:bg-slate-800"
+                        "flex items-center gap-3 px-3 py-2 rounded-xl transition-all font-semibold text-sm group",
+                        pathname === "/account"
+                            ? "text-white bg-indigo-600 shadow-lg shadow-indigo-600/20"
+                            : "text-white/85 hover:bg-white/10 hover:text-white"
                     )}
                 >
-                    <KeyRound className={cn("w-5 h-5", isStudent ? "text-sky-300" : "text-slate-400")} />
+                    <KeyRound className="w-5 h-5 text-slate-400 group-hover:text-indigo-300" />
                     <span>Username &amp; Password</span>
                 </Link>
                 <Link
                     href="/profile"
                     className={cn(
-                        "flex items-center gap-3 px-3 py-2 rounded-lg transition-all font-medium text-sm",
-                        isStudent ? "text-emerald-100 hover:bg-emerald-800 hover:text-white" : "text-slate-300 hover:bg-slate-800"
+                        "flex items-center gap-3 px-3 py-2 rounded-xl transition-all font-semibold text-sm group",
+                        pathname === "/profile"
+                            ? "text-white bg-indigo-600 shadow-lg shadow-indigo-600/20"
+                            : "text-white/85 hover:bg-white/10 hover:text-white"
                     )}
                 >
-                    <Settings className={cn("w-5 h-5", isStudent ? "text-emerald-300" : "text-slate-400")} />
+                    <Settings className="w-5 h-5 text-slate-400 group-hover:text-indigo-300" />
                     <span>Settings</span>
                 </Link>
                 <button
                     onClick={async () => { await signOut({ redirect: false }); window.location.href = '/login'; }}
-                    className={cn(
-                        "flex items-center gap-3 w-full px-3 py-2 rounded-lg transition-all font-bold text-sm",
-                        isStudent ? "text-white bg-rose-600 hover:bg-rose-700 shadow-md shadow-rose-900/20 mt-3" : "text-red-400 hover:bg-red-500/10"
-                    )}
+                    className="flex items-center gap-3 w-full px-3 py-2 rounded-xl transition-all font-bold text-sm text-rose-300 hover:bg-rose-500/15 hover:text-rose-200 mt-1"
                 >
                     <LogOut className="w-5 h-5" />
                     <span>Logout</span>

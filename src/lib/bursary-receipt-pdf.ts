@@ -3,6 +3,8 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
+import { fetchImageAsDataUrl, drawPdfSignatureBlock } from "@/lib/pdf-signature-helper";
+import { getReceiptSignatoriesAction } from "@/actions/officers";
 
 function naira(n: number): string {
     return `NGN ${Number(n || 0).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -35,9 +37,14 @@ export interface ReceiptPdfPayload {
     totalPaidToDate: number;
     outstandingBalance: number;
     issuedBy?: string;
+    unitId?: number | null;
+    bursarName?: string | null;
+    bursarTitle?: string | null;
+    bursarSignatureUrl?: string | null;
+    schoolStampUrl?: string | null;
 }
 
-export function downloadOfficialReceiptPdf(p: ReceiptPdfPayload) {
+export async function downloadOfficialReceiptPdf(p: ReceiptPdfPayload) {
     const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
     const pageW = doc.internal.pageSize.getWidth();
     const termLabel = p.term === 1 ? "1st Term" : p.term === 2 ? "2nd Term" : "3rd Term";
@@ -162,16 +169,49 @@ export function downloadOfficialReceiptPdf(p: ReceiptPdfPayload) {
         doc.text(`Narration: ${p.narration}`, 14, noteY);
     }
 
-    // Signatures
-    const sigY = Math.min(272, (doc as any).lastAutoTable.finalY + 26);
-    doc.setDrawColor(100, 116, 139);
-    doc.line(18, sigY, 80, sigY);
-    doc.line(130, sigY, 192, sigY);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(8);
-    doc.setTextColor(51, 65, 85);
-    doc.text("Bursar / Accounts Officer", 49, sigY + 4.5, { align: "center" });
-    doc.text("Official School Stamp & Date", 161, sigY + 4.5, { align: "center" });
+    // Resolve Bursar signature & per-branch Official School Stamp automatically if not provided
+    let bursarName = p.bursarName || null;
+    let bursarTitle = p.bursarTitle || "Bursar / Accounts Officer";
+    let bursarSigUrl = p.bursarSignatureUrl ?? null;
+    let stampUrl = p.schoolStampUrl ?? null;
+
+    if (!bursarSigUrl && !stampUrl) {
+        try {
+            const sigs = await getReceiptSignatoriesAction(p.unitId ?? null);
+            if (sigs?.bursar) {
+                bursarName = bursarName || sigs.bursar.fullName;
+                bursarTitle = p.bursarTitle || sigs.bursar.officeTitle || bursarTitle;
+                bursarSigUrl = sigs.bursar.signatureUrl;
+            }
+            stampUrl = sigs?.schoolStampUrl || null;
+        } catch {
+            // non-blocking fallback to blank lines
+        }
+    }
+
+    const [bursarSigData, stampData] = await Promise.all([
+        fetchImageAsDataUrl(bursarSigUrl),
+        fetchImageAsDataUrl(stampUrl),
+    ]);
+
+    // Signatures & Per-Branch Stamp
+    const sigY = Math.min(270, (doc as any).lastAutoTable.finalY + 28);
+    drawPdfSignatureBlock(doc, {
+        x: 18,
+        y: sigY,
+        width: 66,
+        name: bursarName,
+        label: bursarTitle,
+        signatureDataUrl: bursarSigData,
+    });
+    drawPdfSignatureBlock(doc, {
+        x: 126,
+        y: sigY,
+        width: 66,
+        name: null,
+        label: "Official School Stamp & Date",
+        stampDataUrl: stampData,
+    });
 
     doc.save(`Receipt_${p.receiptNumber.replace(/[^A-Za-z0-9-_]/g, "_")}.pdf`);
 }

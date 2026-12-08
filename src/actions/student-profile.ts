@@ -287,11 +287,22 @@ export async function uploadSignatureImage(formData: FormData) {
 
         if (isStaff) {
             await db.update(staffProfiles).set({ signatureUrl }).where(eq(staffProfiles.userId, userId));
+            await db.update(users).set({ signatureUrl }).where(eq(users.id, userId));
+            // Sync any linked principal_officers row if table exists
+            try {
+                await db.execute(
+                    sql`UPDATE principal_officers SET signature_url = ${signatureUrl}, updated_by = ${userId} WHERE user_id = ${userId}`
+                );
+            } catch {
+                // Table may not be initialized yet
+            }
         } else {
             await db.update(students).set({ signatureUrl }).where(eq(students.userId, userId));
+            await db.update(users).set({ signatureUrl }).where(eq(users.id, userId));
         }
 
         revalidatePath("/profile");
+        revalidatePath("/admin/settings/officers");
         return { success: true, signatureUrl };
     } catch (error: any) {
         console.error("Failed to upload signature:", error);

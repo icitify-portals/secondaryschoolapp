@@ -2,6 +2,8 @@
 
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { resolveReportComments } from "@/lib/report-comments";
+import { fetchImageAsDataUrl, drawPdfSignatureBlock } from "@/lib/pdf-signature-helper";
 
 function unpackComment(raw: any): string {
     if (!raw) return "";
@@ -17,7 +19,7 @@ function unpackComment(raw: any): string {
     return str;
 }
 
-function appendStudentReportPage(
+async function appendStudentReportPage(
     doc: jsPDF,
     st: any,
     opts: {
@@ -28,6 +30,7 @@ function appendStudentReportPage(
         groupName: string;
         showSubjectPosition: boolean;
         showClassPosition: boolean;
+        signatories?: any;
     },
     isFirstPage: boolean
 ) {
@@ -143,24 +146,85 @@ function appendStudentReportPage(
         });
     }
 
-    const remarksY = Math.min(
-        248,
-        ((doc as any).lastAutoTable?.finalY || afterTableY) + 8
-    );
     const remarks = st.remarks || {};
-    const teacherComment = unpackComment(remarks.classTeacherComment);
-    const headComment = remarks.headTeacherComment || "";
+    const avgScore = isSessionOrThird ? st.cumulativeAverage : st.termAverage;
+    const resolved = resolveReportComments({
+        averageScore: avgScore,
+        classTeacherComment: remarks.classTeacherComment,
+        headTeacherComment: remarks.headTeacherComment,
+        isThirdTerm: isSessionOrThird,
+    });
+    const teacherComment =
+        resolved.classTeacherComment ||
+        "Shows steady engagement in classroom activities and maintains good conduct.";
+    const headComment = resolved.principalComment;
 
-    doc.setFontSize(8.5);
-    doc.setFont("helvetica", "bold");
-    doc.text("Class Teacher's Remark:", 14, remarksY);
+    let remarksY = ((doc as any).lastAutoTable?.finalY || afterTableY) + 7;
     doc.setFont("helvetica", "normal");
-    doc.text(teacherComment || "____________________________________________________________", 55, remarksY);
+    doc.setFontSize(8.2);
+    const teacherLines = doc.splitTextToSize(teacherComment, 174);
+    const headLines = doc.splitTextToSize(headComment, 174);
+    const boxHeight = Math.max(26, 14 + (teacherLines.length + headLines.length) * 4 + 8);
+
+    if (remarksY + boxHeight + 14 > 282) {
+        doc.addPage("a4", "portrait");
+        remarksY = 18;
+    }
+
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(148, 163, 184);
+    doc.roundedRect(14, remarksY, 182, boxHeight, 2, 2, "FD");
+
+    let textY = remarksY + 5.5;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(7.8);
+    doc.setTextColor(30, 58, 138);
+    doc.text("CLASS TEACHER'S COMMENT (Class Activities & General Behaviour):", 18, textY);
+    textY += 4.2;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.2);
+    doc.setTextColor(15, 23, 42);
+    doc.text(teacherLines, 18, textY);
+    textY += teacherLines.length * 4 + 3;
+
+    doc.setDrawColor(226, 232, 240);
+    doc.line(18, textY - 1.5, 192, textY - 1.5);
 
     doc.setFont("helvetica", "bold");
-    doc.text("Principal / Head Teacher:", 14, remarksY + 8);
+    doc.setFontSize(7.8);
+    doc.setTextColor(30, 58, 138);
+    doc.text("PRINCIPAL / HEAD TEACHER'S COMMENT (Academic Performance):", 18, textY + 2);
+    textY += 6.2;
     doc.setFont("helvetica", "normal");
-    doc.text(headComment || "____________________________________________________________", 55, remarksY + 8);
+    doc.setFontSize(8.2);
+    doc.setTextColor(15, 23, 42);
+    doc.text(headLines, 18, textY);
+
+    // Signatures & Per-Branch Stamp
+    const sigs = opts.signatories || st.reportCardData?.signatories;
+    const [teacherSigData, principalSigData, stampData] = await Promise.all([
+        fetchImageAsDataUrl(sigs?.classTeacher?.signatureUrl),
+        fetchImageAsDataUrl(sigs?.principal?.signatureUrl),
+        fetchImageAsDataUrl(sigs?.schoolStampUrl),
+    ]);
+    const sigLineY = Math.min(276, remarksY + boxHeight + 18);
+    drawPdfSignatureBlock(doc, {
+        x: 16,
+        y: sigLineY,
+        width: 72,
+        name: sigs?.classTeacher?.fullName || null,
+        label: "Class Teacher's Signature & Date",
+        signatureDataUrl: teacherSigData,
+    });
+    drawPdfSignatureBlock(doc, {
+        x: 122,
+        y: sigLineY,
+        width: 72,
+        name: sigs?.principal?.fullName || null,
+        label: `${sigs?.principal?.officeTitle || "Principal"}'s Signature & Stamp`,
+        signatureDataUrl: principalSigData,
+        stampDataUrl: stampData,
+    });
 
     doc.setFontSize(7.5);
     doc.setTextColor(100, 116, 139);
@@ -172,13 +236,13 @@ function appendStudentReportPage(
     );
 }
 
-export function downloadStudentReportPdf(
+export async function downloadStudentReportPdf(
     st: any,
     collated: any,
     mode: "term" | "session"
 ) {
     const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-    appendStudentReportPage(
+    await appendStudentReportPage(
         doc,
         st,
         {
@@ -189,6 +253,7 @@ export function downloadStudentReportPdf(
             groupName: collated.group?.name || "",
             showSubjectPosition: collated.curriculum?.showSubjectPosition !== false,
             showClassPosition: collated.curriculum?.showClassPosition !== false,
+            signatories: collated.signatories || st.reportCardData?.signatories,
         },
         true
     );
@@ -198,16 +263,16 @@ export function downloadStudentReportPdf(
     doc.save(`${safeName}_${suffix}_Report.pdf`);
 }
 
-export function downloadAllClassReportCardsPdf(
+export async function downloadAllClassReportCardsPdf(
     collated: any,
     mode: "term" | "session"
 ) {
     const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
     const studentsList = collated.students || [];
-    studentsList.forEach((st: any, idx: number) => {
-        appendStudentReportPage(
+    for (let idx = 0; idx < studentsList.length; idx++) {
+        await appendStudentReportPage(
             doc,
-            st,
+            studentsList[idx],
             {
                 mode,
                 term: collated.term,
@@ -216,10 +281,11 @@ export function downloadAllClassReportCardsPdf(
                 groupName: collated.group?.name || "",
                 showSubjectPosition: collated.curriculum?.showSubjectPosition !== false,
                 showClassPosition: collated.curriculum?.showClassPosition !== false,
+                signatories: collated.signatories || studentsList[idx].reportCardData?.signatories,
             },
             idx === 0
         );
-    });
+    }
 
     const grp = String(collated.group?.name || "Class").replace(/[^a-z0-9]+/gi, "_");
     const suffix = mode === "session" ? `Annual_${collated.sessionName.replace("/", "-")}` : `Term${collated.term}_${collated.sessionName.replace("/", "-")}`;

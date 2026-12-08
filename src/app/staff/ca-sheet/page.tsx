@@ -27,6 +27,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { viewableAssetUrl } from "@/lib/assets";
 import {
     CaSheetMaxConfig,
     CaSheetRowInput,
@@ -1644,6 +1645,41 @@ function TeacherCaSheetPageContent() {
                                         </tbody>
                                     </table>
                                 </div>
+
+                                {sheetMeta && (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 px-5 py-4 bg-slate-50 border-t border-slate-200 text-xs">
+                                        <div className="flex items-end justify-between gap-3 rounded-xl bg-white border border-slate-200 p-3">
+                                            <div>
+                                                <p className="text-[10px] font-black uppercase text-slate-400">Subject Teacher Attestation</p>
+                                                <p className="font-bold text-slate-900 mt-0.5">{sheetMeta.teacherName}</p>
+                                            </div>
+                                            {sheetMeta.teacherSignatureUrl ? (
+                                                <img
+                                                    src={viewableAssetUrl(sheetMeta.teacherSignatureUrl)}
+                                                    alt="Subject Teacher Signature"
+                                                    className="h-9 max-w-[120px] object-contain"
+                                                />
+                                            ) : (
+                                                <span className="text-[10px] text-slate-400 font-semibold">__________________</span>
+                                            )}
+                                        </div>
+                                        <div className="flex items-end justify-between gap-3 rounded-xl bg-white border border-slate-200 p-3">
+                                            <div>
+                                                <p className="text-[10px] font-black uppercase text-slate-400">Class Teacher Attestation</p>
+                                                <p className="font-bold text-slate-900 mt-0.5">{sheetMeta.classTeacherName}</p>
+                                            </div>
+                                            {sheetMeta.classTeacherSignatureUrl ? (
+                                                <img
+                                                    src={viewableAssetUrl(sheetMeta.classTeacherSignatureUrl)}
+                                                    alt="Class Teacher Signature"
+                                                    className="h-9 max-w-[120px] object-contain"
+                                                />
+                                            ) : (
+                                                <span className="text-[10px] text-slate-400 font-semibold">__________________</span>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
                                 </>
                             )}
                         </CardContent>

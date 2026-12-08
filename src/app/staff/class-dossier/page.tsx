@@ -7,6 +7,11 @@ import {
     getStudentDossierEntry,
     saveStudentDossierEntry,
 } from "@/actions/k12-school-ops";
+import {
+    CLASS_TEACHER_COMMENT_BANK,
+    PRINCIPAL_COMMENT_BANK,
+    getPerformancePrincipalComment,
+} from "@/lib/report-comments";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,6 +29,8 @@ import {
     MessageSquare,
     CalendarCheck,
     Users,
+    Sparkles,
+    RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -60,6 +67,17 @@ export default function ClassTeacherDossierPage() {
     const [headTeacherComment, setHeadTeacherComment] = useState<string>("");
     const [anecdote, setAnecdote] = useState<string>("");
     const [traitScores, setTraitScores] = useState<Record<number, number>>({});
+    const [studentPerf, setStudentPerf] = useState<{
+        averageScore: number;
+        totalScore: number;
+        subjectsCount: number;
+    }>({ averageScore: 0, totalScore: 0, subjectsCount: 0 });
+    const [teacherBankCategory, setTeacherBankCategory] = useState<string>(
+        CLASS_TEACHER_COMMENT_BANK[0].category
+    );
+    const [principalBankCategory, setPrincipalBankCategory] = useState<string>(
+        PRINCIPAL_COMMENT_BANK[0].category
+    );
 
     // Conduct
     const [greenCount, setGreenCount] = useState<number>(0);
@@ -130,6 +148,8 @@ export default function ClassTeacherDossierPage() {
         const res = await getStudentDossierEntry(studentId, sessionId, term);
         if (res.success && res.dossier) {
             const d = res.dossier;
+            const perf = (res as any).performance || { averageScore: 0, totalScore: 0, subjectsCount: 0 };
+            setStudentPerf(perf);
             setDaysOpen(d.daysOpen ?? 65);
             setDaysPresent(d.daysPresent ?? 0);
             setDaysAbsent(d.daysAbsent ?? 0);
@@ -564,31 +584,183 @@ export default function ClassTeacherDossierPage() {
                                 {/* 4. Comments, Anecdote & Next Term Needs */}
                                 <Card className="rounded-2xl border-slate-200">
                                     <CardHeader className="pb-3">
-                                        <CardTitle className="text-base font-black flex items-center gap-2">
-                                            <MessageSquare className="w-4 h-4 text-indigo-600" />
-                                            Comments, Anecdote &amp; Next Term Needs
-                                        </CardTitle>
-                                    </CardHeader>
-                                    <CardContent className="space-y-4">
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                             <div>
-                                                <label className="text-[11px] font-bold uppercase text-slate-500">Class Teacher&apos;s Comment</label>
+                                                <CardTitle className="text-base font-black flex items-center gap-2">
+                                                    <MessageSquare className="w-4 h-4 text-indigo-600" />
+                                                    Class Teacher &amp; Principal Comments, Anecdote &amp; Next Term Needs
+                                                </CardTitle>
+                                                <CardDescription className="mt-0.5">
+                                                    Pick any pre-loaded comment and edit freely to personalize, or leave Principal&apos;s comment blank to auto-generate from academic performance.
+                                                </CardDescription>
+                                            </div>
+                                            <Badge className="bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-extrabold w-fit">
+                                                Term Avg: {studentPerf.subjectsCount > 0 ? `${studentPerf.averageScore.toFixed(1)}% (${studentPerf.subjectsCount} subj.)` : "No scores yet"}
+                                            </Badge>
+                                        </div>
+                                    </CardHeader>
+                                    <CardContent className="space-y-5">
+                                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                                            {/* Class Teacher Comment (Classroom Activities & Behaviour) */}
+                                            <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/30 p-4 space-y-3">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <div>
+                                                        <label className="text-xs font-black uppercase text-emerald-900">
+                                                            Class Teacher&apos;s Comment
+                                                        </label>
+                                                        <p className="text-[11px] text-slate-500">
+                                                            Focused on classroom activities, participation &amp; general behaviour
+                                                        </p>
+                                                    </div>
+                                                    {classTeacherComment && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setClassTeacherComment("")}
+                                                            className="text-[11px] font-bold text-slate-500 hover:text-rose-600 inline-flex items-center gap-1"
+                                                        >
+                                                            <RotateCcw className="w-3 h-3" /> Clear
+                                                        </button>
+                                                    )}
+                                                </div>
+
+                                                <div className="space-y-2">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800">
+                                                            Pre-loaded Behaviour &amp; Activity Bank
+                                                        </span>
+                                                        <select
+                                                            value={teacherBankCategory}
+                                                            onChange={(e) => setTeacherBankCategory(e.target.value)}
+                                                            className="h-7 rounded-lg border border-emerald-200 bg-white px-2 text-[11px] font-bold text-slate-700"
+                                                        >
+                                                            {CLASS_TEACHER_COMMENT_BANK.map((grp) => (
+                                                                <option key={grp.category} value={grp.category}>
+                                                                    {grp.category}
+                                                                </option>
+                                                            ))}
+                                                        </select>
+                                                    </div>
+                                                    <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                                                        {(
+                                                            CLASS_TEACHER_COMMENT_BANK.find(
+                                                                (g) => g.category === teacherBankCategory
+                                                            )?.comments || []
+                                                        ).map((preset, i) => (
+                                                            <button
+                                                                key={i}
+                                                                type="button"
+                                                                onClick={() => setClassTeacherComment(preset)}
+                                                                className={cn(
+                                                                    "w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] leading-snug border transition-all",
+                                                                    classTeacherComment === preset
+                                                                        ? "bg-emerald-600 text-white border-emerald-600 font-semibold"
+                                                                        : "bg-white text-slate-700 border-slate-200 hover:border-emerald-400 hover:bg-emerald-50"
+                                                                )}
+                                                            >
+                                                                {preset}
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                </div>
+
                                                 <Textarea
                                                     rows={3}
-                                                    placeholder="Enter constructive terminal comment..."
+                                                    placeholder="Select a pre-loaded classroom/behaviour comment above or type your own custom comment..."
                                                     value={classTeacherComment}
                                                     onChange={(e) => setClassTeacherComment(e.target.value)}
-                                                    className="mt-1 rounded-xl"
+                                                    className="rounded-xl bg-white text-xs"
                                                 />
                                             </div>
-                                            <div>
-                                                <label className="text-[11px] font-bold uppercase text-slate-500">Head Teacher / Principal Remark</label>
+
+                                            {/* Principal / Head Teacher Comment (Performance-Based) */}
+                                            <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/30 p-4 space-y-3">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <div>
+                                                        <label className="text-xs font-black uppercase text-indigo-900">
+                                                            Principal / Head Teacher&apos;s Comment
+                                                        </label>
+                                                        <p className="text-[11px] text-slate-500">
+                                                            Auto-matched to academic performance; click to apply or overwrite
+                                                        </p>
+                                                    </div>
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        onClick={() =>
+                                                            setHeadTeacherComment(
+                                                                getPerformancePrincipalComment(
+                                                                    studentPerf.averageScore,
+                                                                    selectedTerm === "3"
+                                                                )
+                                                            )
+                                                        }
+                                                        className="h-7 px-2.5 text-[11px] font-bold border-indigo-300 text-indigo-700 bg-white hover:bg-indigo-50 rounded-lg gap-1"
+                                                    >
+                                                        <Sparkles className="w-3 h-3" />
+                                                        Auto-Fill ({studentPerf.averageScore.toFixed(0)}%)
+                                                    </Button>
+                                                </div>
+
+                                                {/* Performance auto-preview banner */}
+                                                <div className="rounded-xl bg-white border border-indigo-100 px-3 py-2 text-[11px] text-slate-600">
+                                                    <span className="font-black text-indigo-700 uppercase text-[10px] mr-1.5">
+                                                        Auto Performance Comment:
+                                                    </span>
+                                                    <span className="italic">
+                                                        {getPerformancePrincipalComment(
+                                                            studentPerf.averageScore,
+                                                            selectedTerm === "3"
+                                                        )}
+                                                    </span>
+                                                </div>
+
+                                                <div className="space-y-2">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="text-[10px] font-black uppercase tracking-wider text-indigo-800">
+                                                            Pre-loaded Principal Comment Bank
+                                                        </span>
+                                                        <select
+                                                            value={principalBankCategory}
+                                                            onChange={(e) => setPrincipalBankCategory(e.target.value)}
+                                                            className="h-7 rounded-lg border border-indigo-200 bg-white px-2 text-[11px] font-bold text-slate-700"
+                                                        >
+                                                            {PRINCIPAL_COMMENT_BANK.map((grp) => (
+                                                                <option key={grp.category} value={grp.category}>
+                                                                    {grp.category}
+                                                                </option>
+                                                            ))}
+                                                        </select>
+                                                    </div>
+                                                    <div className="space-y-1.5 max-h-28 overflow-y-auto pr-1">
+                                                        {(
+                                                            PRINCIPAL_COMMENT_BANK.find(
+                                                                (g) => g.category === principalBankCategory
+                                                            )?.comments || []
+                                                        ).map((preset, i) => (
+                                                            <button
+                                                                key={i}
+                                                                type="button"
+                                                                onClick={() => setHeadTeacherComment(preset)}
+                                                                className={cn(
+                                                                    "w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] leading-snug border transition-all",
+                                                                    headTeacherComment === preset
+                                                                        ? "bg-indigo-600 text-white border-indigo-600 font-semibold"
+                                                                        : "bg-white text-slate-700 border-slate-200 hover:border-indigo-400 hover:bg-indigo-50"
+                                                                )}
+                                                            >
+                                                                {preset}
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                </div>
+
                                                 <Textarea
                                                     rows={3}
-                                                    placeholder="Optional recommendation or Principal remark..."
+                                                    placeholder="Leave blank to automatically use the performance-based Principal comment above, or overwrite here..."
                                                     value={headTeacherComment}
                                                     onChange={(e) => setHeadTeacherComment(e.target.value)}
-                                                    className="mt-1 rounded-xl"
+                                                    className="rounded-xl bg-white text-xs"
                                                 />
                                             </div>
                                         </div>

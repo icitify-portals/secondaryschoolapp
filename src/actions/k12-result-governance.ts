@@ -4,9 +4,12 @@ import { auth } from "@/auth";
 import { db } from "@/db/db";
 import {
     academicSessions,
+    affectiveTraits,
+    behavioralScores,
     courses,
     enrollments,
     institutionalUnits,
+    reportRemarks,
     results,
     staffProfiles,
     staffSubjectAssignments,
@@ -17,6 +20,8 @@ import {
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { notifyClassStudents } from "@/lib/notify";
+import { resolveReportComments } from "@/lib/report-comments";
+import { getReportCardSignatories, type ReportCardSignatories } from "@/services/SignatureService";
 
 const ADMIN_ROLES = new Set(["admin", "superadmin", "super_admin", "registrar", "dvc", "icitify_dev"]);
 
@@ -474,6 +479,22 @@ export interface StudentReportSnapshot {
     subjectsCount: number;
     classPosition: string;
     classSize: number;
+    classTeacherComment?: string;
+    principalComment?: string;
+    isPrincipalCommentAuto?: boolean;
+    anecdote?: string;
+    attendance?: {
+        daysOpen: number;
+        daysPresent: number;
+        daysAbsent: number;
+        nextTermStarts?: string;
+    };
+    behaviors?: Array<{
+        name: string;
+        category: string;
+        score: number;
+    }>;
+    signatories?: ReportCardSignatories;
     subjects: Array<{
         courseId: number;
         courseCode: string;
@@ -491,6 +512,7 @@ async function buildLiveClassSnapshot(groupId: number, sessionId: number, term: 
     const [grpRow] = await db
         .select({
             groupName: studentGroups.name,
+            unitId: studentGroups.unitId,
             unitName: institutionalUnits.name,
             unitSettings: institutionalUnits.settings,
         })
@@ -578,10 +600,71 @@ async function buildLiveClassSnapshot(groupId: number, sessionId: number, term: 
         });
     }
 
-    const drafts = classStudents.map((stu) => {
+    const termStr = String(term) as "1" | "2" | "3";
+    const [remarksRows, behaviorRows, signatories] = await Promise.all([
+        db
+            .select()
+            .from(reportRemarks)
+            .where(
+                and(
+                    inArray(reportRemarks.studentId, stuIds),
+                    eq(reportRemarks.sessionId, sessionId),
+                    eq(reportRemarks.term, termStr)
+                )
+            ),
+        db
+            .select({
+                studentId: behavioralScores.studentId,
+                score: behavioralScores.score,
+                name: affectiveTraits.name,
+                category: affectiveTraits.category,
+            })
+            .from(behavioralScores)
+            .innerJoin(affectiveTraits, eq(behavioralScores.traitId, affectiveTraits.id))
+            .where(
+                and(
+                    inArray(behavioralScores.studentId, stuIds),
+                    eq(behavioralScores.sessionId, sessionId),
+                    eq(behavioralScores.term, termStr)
+                )
+            ),
+        getReportCardSignatories({ unitId: grpRow?.unitId, groupId }),
+    ]);
+
+    const remarkByStudent = new Map<number, (typeof remarksRows)[number]>();
+    for (const rm of remarksRows) remarkByStudent.set(rm.studentId, rm);
+
+    const behaviorsByStudent = new Map<number, Array<{ name: string; category: string; score: number }>>();
+    for (const b of behaviorRows) {
+        if (!behaviorsByStudent.has(b.studentId)) behaviorsByStudent.set(b.studentId, []);
+        behaviorsByStudent.get(b.studentId)!.push({
+            name: b.name,
+            category: b.category,
+            score: b.score,
+        });
+    }
+
+    const drafts: StudentReportSnapshot[] = classStudents.map((stu) => {
         const subs = byStudent.get(stu.id) || [];
         const totalScore = round2(subs.reduce((acc, s) => acc + s.totalScore, 0));
         const avg = subs.length > 0 ? round2(totalScore / subs.length) : 0;
+        const rm = remarkByStudent.get(stu.id);
+        let anecdote = "";
+        if (rm?.classTeacherComment && rm.classTeacherComment.trim().startsWith("{")) {
+            try {
+                const parsed = JSON.parse(rm.classTeacherComment);
+                anecdote = parsed?.__dossier?.anecdote || "";
+            } catch {
+                anecdote = "";
+            }
+        }
+        const resolvedComments = resolveReportComments({
+            averageScore: avg,
+            classTeacherComment: rm?.classTeacherComment,
+            headTeacherComment: rm?.headTeacherComment,
+            isThirdTerm: term === 3,
+        });
+
         return {
             studentId: stu.id,
             studentName: stu.name || "",
@@ -598,6 +681,22 @@ async function buildLiveClassSnapshot(groupId: number, sessionId: number, term: 
             subjectsCount: subs.length,
             classPosition: "—",
             classSize: classStudents.length,
+            classTeacherComment: resolvedComments.classTeacherComment,
+            principalComment: resolvedComments.principalComment,
+            isPrincipalCommentAuto: resolvedComments.isPrincipalAuto,
+            anecdote,
+            attendance: rm
+                ? {
+                      daysOpen: rm.daysOpen ?? 0,
+                      daysPresent: rm.daysPresent ?? 0,
+                      daysAbsent: rm.daysAbsent ?? 0,
+                      nextTermStarts: rm.nextTermStarts
+                          ? new Date(rm.nextTermStarts).toISOString().split("T")[0]
+                          : "",
+                  }
+                : undefined,
+            behaviors: behaviorsByStudent.get(stu.id) || [],
+            signatories,
             subjects: subs,
         };
     });
@@ -822,5 +921,90 @@ export async function getMyStudentReportCard(params?: { sessionId?: number; term
         };
     } catch (error: any) {
         return { success: false, error: error?.message || "Failed to load report card." };
+    }
+}
+
+/* ============================================================================
+ * 6. ADMIN / PRINCIPAL DIRECT COMMENT OVERRIDE (from View Result Preview)
+ * ============================================================================ */
+export async function saveAdminReportComments(params: {
+    studentId: number;
+    groupId: number;
+    sessionId: number;
+    term: number;
+    classTeacherComment: string;
+    principalComment: string;
+}) {
+    try {
+        const guard = await ensureAdmin();
+        if (!guard.ok) return { success: false, error: guard.error };
+
+        const pub = await getPublicationRow(params.groupId, params.sessionId, params.term);
+        if (pub.mode === "converted_pdf") {
+            return {
+                success: false,
+                error: 'Results are currently "Converted to PDF" (Locked). Click "Revert to Normal" first to edit comments.',
+            };
+        }
+
+        const termStr = String(params.term) as "1" | "2" | "3";
+        const [existing] = await db
+            .select()
+            .from(reportRemarks)
+            .where(
+                and(
+                    eq(reportRemarks.studentId, params.studentId),
+                    eq(reportRemarks.sessionId, params.sessionId),
+                    eq(reportRemarks.term, termStr)
+                )
+            )
+            .limit(1);
+
+        // Preserve any __dossier metadata stored inside classTeacherComment JSON
+        let storedTeacherComment = params.classTeacherComment.trim();
+        if (existing?.classTeacherComment && existing.classTeacherComment.trim().startsWith("{")) {
+            try {
+                const parsed = JSON.parse(existing.classTeacherComment);
+                if (parsed.__dossier) {
+                    storedTeacherComment = JSON.stringify({
+                        comment: storedTeacherComment,
+                        __dossier: parsed.__dossier,
+                    });
+                }
+            } catch {
+                // keep plain string
+            }
+        }
+
+        const cleanPrincipal = params.principalComment.trim() || null;
+
+        if (existing) {
+            await db
+                .update(reportRemarks)
+                .set({
+                    classTeacherComment: storedTeacherComment,
+                    headTeacherComment: cleanPrincipal,
+                    recordedBy: guard.userId,
+                })
+                .where(eq(reportRemarks.id, existing.id));
+        } else {
+            await db.insert(reportRemarks).values({
+                studentId: params.studentId,
+                sessionId: params.sessionId,
+                term: termStr,
+                classTeacherComment: storedTeacherComment,
+                headTeacherComment: cleanPrincipal,
+                recordedBy: guard.userId,
+            });
+        }
+
+        revalidatePath("/admin/k12/view-result");
+        revalidatePath("/admin/k12/reports");
+        revalidatePath("/staff/class-dossier");
+        revalidatePath("/student/report-card");
+
+        return { success: true, message: "Report card comments saved successfully." };
+    } catch (error: any) {
+        return { success: false, error: error?.message || "Failed to save comments." };
     }
 }

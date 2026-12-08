@@ -2,6 +2,7 @@
 
 import React from "react";
 import { BadgeCheck, Landmark, Receipt, ShieldCheck } from "lucide-react";
+import { viewableAssetUrl } from "@/lib/assets";
 
 interface PaymentItem {
     name: string;
@@ -205,10 +206,30 @@ export const ItemizedReceipt = ({
                 </div>
 
                 {/* Footer */}
-                <div className="flex justify-between items-end pt-6 border-t border-slate-100">
-                    <div>
-                        <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Verified By</p>
-                        <p className="text-xs font-bold text-slate-700">{bursar?.name || "Bursary Department"}</p>
+                <div className="flex justify-between items-end pt-6 border-t border-slate-100 gap-4">
+                    <div className="flex items-end gap-3">
+                        <div>
+                            {bursar?.signatureUrl && (
+                                <img
+                                    src={viewableAssetUrl(bursar.signatureUrl)}
+                                    alt="Bursar Signature"
+                                    className="h-10 max-w-[130px] object-contain mb-1"
+                                />
+                            )}
+                            <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">
+                                {bursar?.officeTitle || "Verified By (Bursar)"}
+                            </p>
+                            <p className="text-xs font-bold text-slate-700">
+                                {bursar?.fullName || bursar?.name || "Bursary Department"}
+                            </p>
+                        </div>
+                        {bursar?.stampUrl && (
+                            <img
+                                src={viewableAssetUrl(bursar.stampUrl)}
+                                alt="Official School Stamp"
+                                className="h-12 w-12 object-contain opacity-90"
+                            />
+                        )}
                     </div>
                     <div className="text-right">
                         <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Authentication</p>

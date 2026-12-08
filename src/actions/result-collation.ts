@@ -22,6 +22,8 @@ import {
     getDefaultCurriculumForSection,
     resolveTemplateForStudent,
 } from "@/lib/report-templates-config";
+import { resolveReportComments } from "@/lib/report-comments";
+import { getReportCardSignatories } from "@/services/SignatureService";
 
 function parseJsonSafe<T = any>(raw: string | null | undefined, fallback: T): T {
     if (!raw) return fallback;
@@ -55,9 +57,10 @@ export async function collateClassTermResults(
             .limit(1);
 
         const unitId = group.unitId || 1;
-        const [currRes, customRes] = await Promise.all([
+        const [currRes, customRes, signatories] = await Promise.all([
             getBranchCurriculumConfig(unitId),
             getCustomReportTemplates(),
+            getReportCardSignatories({ unitId, groupId }),
         ]);
 
         const unit = currRes.unit;
@@ -334,6 +337,21 @@ export async function collateClassTermResults(
             const term3Average = t3Cnt > 0 ? Math.round((t3Sum / t3Cnt) * 10) / 10 : null;
             const cumulativeAverage = cumCnt > 0 ? Math.round((cumSum / cumCnt) * 10) / 10 : termAverage;
 
+            const rawRemark = remarkByStudent.get(st.id) || {};
+            const rankingMetric = isThirdTermCumulative ? cumulativeAverage : termAverage;
+            const resolvedComments = resolveReportComments({
+                averageScore: rankingMetric,
+                classTeacherComment: rawRemark.classTeacherComment,
+                headTeacherComment: rawRemark.headTeacherComment,
+                isThirdTerm: isThirdTermCumulative,
+            });
+            const enrichedRemark = {
+                ...rawRemark,
+                classTeacherComment: rawRemark.classTeacherComment || resolvedComments.classTeacherComment,
+                headTeacherComment: resolvedComments.principalComment,
+                isPrincipalCommentAuto: resolvedComments.isPrincipalAuto,
+            };
+
             return {
                 student: {
                     ...st,
@@ -343,14 +361,14 @@ export async function collateClassTermResults(
                 },
                 results: subjectResults,
                 behaviors: behaviorsByStudent.get(st.id) || [],
-                remarks: remarkByStudent.get(st.id) || {},
+                remarks: enrichedRemark,
                 termTotal: Math.round(termTotal * 10) / 10,
                 termAverage,
                 term1Average,
                 term2Average,
                 term3Average,
                 cumulativeAverage,
-                rankingMetric: isThirdTermCumulative ? cumulativeAverage : termAverage,
+                rankingMetric,
             };
         });
 
@@ -377,6 +395,7 @@ export async function collateClassTermResults(
                     results: s.results,
                     behaviors: s.behaviors,
                     remarks: s.remarks,
+                    signatories,
                     classPosition,
                     classHighestPct,
                     classLowestPct,
@@ -397,6 +416,7 @@ export async function collateClassTermResults(
             isThirdTermCumulative,
             curriculum,
             customTemplates,
+            signatories,
             templateCode: resolveTemplateForStudent(curriculum, group.level, false, false),
             subjects,
             students: finalStudents,

@@ -2,9 +2,11 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
-import { Download, Printer, Lock, FileText, RefreshCw, CheckCircle2, Clock } from "lucide-react";
+import { Download, Printer, Lock, FileText, RefreshCw, CheckCircle2, Clock, MessageSquare, CalendarCheck, ShieldCheck } from "lucide-react";
 import { getMyStudentReportCard, type StudentReportSnapshot } from "@/actions/k12-result-governance";
 import { downloadSingleStudentReportPdf } from "@/lib/k12-report-card-pdf";
+import { getPerformancePrincipalComment } from "@/lib/report-comments";
+import { viewableAssetUrl } from "@/lib/assets";
 
 export default function StudentReportCardPage() {
     const [loading, setLoading] = useState(true);
@@ -199,6 +201,136 @@ export default function StudentReportCardPage() {
                                     ))}
                                 </tbody>
                             </table>
+                        </div>
+
+                        {/* Attendance & Behavioral Domains (when recorded by Class Teacher) */}
+                        {(report.attendance || (report.behaviors && report.behaviors.length > 0)) && (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                                {report.attendance && (
+                                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2">
+                                        <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                                            <CalendarCheck className="h-4 w-4 text-blue-600" />
+                                            Attendance &amp; Resumption
+                                        </h3>
+                                        <div className="grid grid-cols-3 gap-2 text-center">
+                                            <div className="rounded-lg bg-white border border-slate-200 p-2">
+                                                <p className="text-[10px] font-bold uppercase text-slate-400">Opened</p>
+                                                <p className="text-sm font-black text-slate-900">{report.attendance.daysOpen}</p>
+                                            </div>
+                                            <div className="rounded-lg bg-white border border-emerald-200 p-2">
+                                                <p className="text-[10px] font-bold uppercase text-emerald-600">Present</p>
+                                                <p className="text-sm font-black text-emerald-800">{report.attendance.daysPresent}</p>
+                                            </div>
+                                            <div className="rounded-lg bg-white border border-rose-200 p-2">
+                                                <p className="text-[10px] font-bold uppercase text-rose-600">Absent</p>
+                                                <p className="text-sm font-black text-rose-800">{report.attendance.daysAbsent}</p>
+                                            </div>
+                                        </div>
+                                        {report.attendance.nextTermStarts && (
+                                            <p className="text-xs font-semibold text-slate-600 pt-1">
+                                                Next Term Begins: <span className="font-black text-slate-900">{report.attendance.nextTermStarts}</span>
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
+
+                                {report.behaviors && report.behaviors.length > 0 && (
+                                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2">
+                                        <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                                            <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                                            Affective &amp; Psychomotor Ratings
+                                        </h3>
+                                        <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+                                            {report.behaviors.map((b, idx) => (
+                                                <div key={idx} className="flex items-center justify-between border-b border-slate-200/70 pb-1">
+                                                    <span className="font-semibold text-slate-700 truncate pr-2">{b.name}</span>
+                                                    <span className="font-black text-blue-800 shrink-0">{b.score}/5</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* Official Remarks & Endorsements */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-200">
+                            <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <p className="text-[11px] font-black uppercase tracking-wider text-emerald-900 flex items-center gap-1.5">
+                                        <MessageSquare className="h-3.5 w-3.5 text-emerald-600" />
+                                        Class Teacher&apos;s Comment
+                                    </p>
+                                    <span className="text-[10px] font-bold text-emerald-700">Class Activities &amp; Behaviour</span>
+                                </div>
+                                <p className="text-xs sm:text-sm font-medium text-slate-800 leading-relaxed italic min-h-[44px]">
+                                    &ldquo;{report.classTeacherComment || "Participates well in classroom activities and maintains good conduct."}&rdquo;
+                                </p>
+                                <div className="pt-2 border-t border-emerald-200/70 flex items-end justify-between gap-3">
+                                    <div>
+                                        {report.signatories?.classTeacher?.fullName && (
+                                            <p className="text-[11px] font-black text-slate-900">
+                                                {report.signatories.classTeacher.fullName}
+                                            </p>
+                                        )}
+                                        <span className="text-[10px] font-bold text-slate-500">
+                                            Class Teacher Signature &amp; Date
+                                        </span>
+                                    </div>
+                                    {report.signatories?.classTeacher?.signatureUrl ? (
+                                        <img
+                                            src={viewableAssetUrl(report.signatories.classTeacher.signatureUrl)}
+                                            alt="Class Teacher Signature"
+                                            className="h-10 max-w-[120px] object-contain"
+                                        />
+                                    ) : (
+                                        <span className="text-[10px] font-bold text-slate-400">__________________</span>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div className="rounded-xl border border-blue-200 bg-blue-50/40 p-4 space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <p className="text-[11px] font-black uppercase tracking-wider text-blue-950 flex items-center gap-1.5">
+                                        <MessageSquare className="h-3.5 w-3.5 text-blue-700" />
+                                        {report.signatories?.principal?.officeTitle || "Principal"}&apos;s Comment
+                                    </p>
+                                    <span className="text-[10px] font-bold text-blue-700">Academic Performance</span>
+                                </div>
+                                <p className="text-xs sm:text-sm font-medium text-slate-800 leading-relaxed italic min-h-[44px]">
+                                    &ldquo;{report.principalComment || getPerformancePrincipalComment(report.averageScore, report.term === 3)}&rdquo;
+                                </p>
+                                <div className="pt-2 border-t border-blue-200/70 flex items-end justify-between gap-3">
+                                    <div>
+                                        {report.signatories?.principal?.fullName && (
+                                            <p className="text-[11px] font-black text-slate-900">
+                                                {report.signatories.principal.fullName}
+                                            </p>
+                                        )}
+                                        <span className="text-[10px] font-bold text-slate-500">
+                                            {report.signatories?.principal?.officeTitle || "Principal"} Signature &amp; Stamp
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        {report.signatories?.principal?.signatureUrl ? (
+                                            <img
+                                                src={viewableAssetUrl(report.signatories.principal.signatureUrl)}
+                                                alt="Principal Signature"
+                                                className="h-10 max-w-[120px] object-contain"
+                                            />
+                                        ) : (
+                                            <span className="text-[10px] font-bold text-slate-400">__________________</span>
+                                        )}
+                                        {report.signatories?.schoolStampUrl && (
+                                            <img
+                                                src={viewableAssetUrl(report.signatories.schoolStampUrl)}
+                                                alt="Official School Stamp"
+                                                className="h-12 w-12 object-contain opacity-90"
+                                            />
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>

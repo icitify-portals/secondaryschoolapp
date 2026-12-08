@@ -7992,5 +7992,27 @@ export const unifiedExamAssignmentsRelations = relations(unifiedExamAssignments,
   user: one(users, { fields: [unifiedExamAssignments.userId], references: [users.id] }),
 }));
 
+// Official Principal Officers, Signatories & Per-Branch School Stamps
+export const principalOfficers = mysqlTable('principal_officers', {
+  id: int('id').autoincrement().primaryKey(),
+  officeKey: varchar('office_key', { length: 64 }).notNull(), // 'principal' | 'bursar' | 'vice_principal_academics' | 'vice_principal_admin' | 'registrar' | 'proprietor' | 'school_stamp' | 'other'
+  officeTitle: varchar('office_title', { length: 120 }).notNull(),
+  fullName: varchar('full_name', { length: 160 }).notNull(),
+  credentials: varchar('credentials', { length: 120 }),
+  email: varchar('email', { length: 160 }),
+  phone: varchar('phone', { length: 40 }),
+  userId: int('user_id').references(() => users.id, { onDelete: 'set null' }),
+  unitId: int('unit_id').references(() => institutionalUnits.id, { onDelete: 'set null' }), // NULL = Global default
+  signatureUrl: varchar('signature_url', { length: 255 }),
+  stampUrl: varchar('stamp_url', { length: 255 }),
+  isSignatureDigital: boolean('is_signature_digital').default(false),
+  isActive: boolean('is_active').default(true).notNull(),
+  displayOrder: int('display_order').default(0).notNull(),
+  updatedBy: int('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow().onUpdateNow(),
+});
+
+
 
 
