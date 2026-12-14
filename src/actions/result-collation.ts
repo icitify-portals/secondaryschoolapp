@@ -135,11 +135,21 @@ export async function collateClassTermResults(
                 )
             );
 
+        // Keep only records where the student actually has a CA and/or Exam score.
+        // Subjects assigned to a teacher where no student did the test nor the examination
+        // (0 CA and 0 Exam) must not appear on the class report cards or distort averages.
+        const scoredResults = rawResults.filter(
+            (r) =>
+                Number(r.caScore || 0) > 0 ||
+                Number(r.examScore || 0) > 0 ||
+                Number(r.totalScore || 0) > 0
+        );
+
         // Hide raw child subjects whose parent grouped subject has cumulated results
         const parentIdsPresent = new Set(
-            rawResults.filter((r) => r.isGroupSubject).map((r) => r.courseId)
+            scoredResults.filter((r) => r.isGroupSubject).map((r) => r.courseId)
         );
-        const filteredResults = rawResults.filter(
+        const filteredResults = scoredResults.filter(
             (r) => !(r.parentCourseId && parentIdsPresent.has(r.parentCourseId))
         );
 

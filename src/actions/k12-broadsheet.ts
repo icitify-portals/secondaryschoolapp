@@ -352,11 +352,20 @@ export async function generateK12Broadsheet(params: {
                 )
             );
 
+        // Keep only records with an actual CA and/or Exam score so subjects where
+        // no student took the test or exam never appear or distort averages.
+        const scoredResults = rawResults.filter(
+            (r) =>
+                Number(r.caScore || 0) > 0 ||
+                Number(r.examScore || 0) > 0 ||
+                Number(r.totalScore || 0) > 0
+        );
+
         // Exclude raw child subjects when grouped parent subject exists
         const parentIdsPresent = new Set(
-            rawResults.filter((r) => r.isGroupSubject).map((r) => r.courseId)
+            scoredResults.filter((r) => r.isGroupSubject).map((r) => r.courseId)
         );
-        const filtered = rawResults.filter(
+        const filtered = scoredResults.filter(
             (r) => !(r.parentCourseId && parentIdsPresent.has(r.parentCourseId))
         );
 

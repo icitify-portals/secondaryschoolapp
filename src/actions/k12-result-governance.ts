@@ -567,7 +567,11 @@ async function buildLiveClassSnapshot(groupId: number, sessionId: number, term: 
         WHERE e.student_id IN (${sql.join(stuIds.map((id) => sql`${id}`), sql`,`)})
           AND e.session_id = ${sessionId}
           AND e.semester = ${term}
-          AND CAST(r.total_score AS DECIMAL(6,2)) > 0
+          AND (
+              COALESCE(CAST(r.ca_score AS DECIMAL(6,2)), 0) > 0
+              OR COALESCE(CAST(r.exam_score AS DECIMAL(6,2)), 0) > 0
+              OR COALESCE(CAST(r.total_score AS DECIMAL(6,2)), 0) > 0
+          )
         ORDER BY c.name ASC
     `);
 

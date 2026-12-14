@@ -393,6 +393,8 @@ export async function getCurriculumGradebookData(
             const allClassResults = await db
                 .select({
                     studentId: enrollments.studentId,
+                    caScore: results.caScore,
+                    examScore: results.examScore,
                     totalScore: results.totalScore,
                 })
                 .from(enrollments)
@@ -408,9 +410,13 @@ export async function getCurriculumGradebookData(
             const agg = new Map<number, { sum: number; count: number }>();
             for (const sid of studentIds) agg.set(sid, { sum: 0, count: 0 });
             for (const cr of allClassResults) {
+                const ca = Number(cr.caScore || 0);
+                const exam = Number(cr.examScore || 0);
+                const tot = Number(cr.totalScore || 0);
+                if (ca <= 0 && exam <= 0 && tot <= 0) continue;
                 const entry = agg.get(cr.studentId);
                 if (entry) {
-                    entry.sum += Number(cr.totalScore || 0);
+                    entry.sum += tot;
                     entry.count += 1;
                 }
             }
@@ -561,9 +567,12 @@ export async function saveCurriculumScores(payload: {
             };
         });
 
-        // Compute rank within class
-        const sortedTotals = [...computed].map((c) => c.total).sort((a, b) => b - a);
-        const totalStudents = computed.length;
+        // Compute rank within class (only among students who actually have a score)
+        const sortedTotals = [...computed]
+            .filter((c) => c.caTotal > 0 || c.examTotal > 0 || c.total > 0)
+            .map((c) => c.total)
+            .sort((a, b) => b - a);
+        const totalScoredStudents = sortedTotals.length;
         const termInt = parseInt(payload.term, 10) || 1;
 
         const [sessionRow] = await db
@@ -574,6 +583,7 @@ export async function saveCurriculumScores(payload: {
         const academicYearLabel = sessionRow?.name || "2026/2027";
 
         for (const item of computed) {
+            const hasScore = item.caTotal > 0 || item.examTotal > 0 || item.total > 0;
             let enrollmentId = item.enrollmentId || 0;
 
             // Ensure term-specific enrollment exists for K-12 students in this class/subject/term
@@ -593,7 +603,7 @@ export async function saveCurriculumScores(payload: {
 
                 if (existingEnr) {
                     enrollmentId = existingEnr.id;
-                } else {
+                } else if (hasScore) {
                     const [enrRes]: any = await db.insert(enrollments).values({
                         studentId: item.studentId,
                         courseId: payload.courseId,
@@ -603,11 +613,17 @@ export async function saveCurriculumScores(payload: {
                         status: "approved",
                     });
                     enrollmentId = enrRes.insertId;
+                } else {
+                    // Student did neither CA nor Exam and has no existing enrollment: skip creating empty 0/0 record
+                    continue;
                 }
             }
 
-            const rankIdx = sortedTotals.indexOf(item.total) + 1;
-            const rankClass = `${formatOrdinal(rankIdx)} / ${totalStudents}`;
+            const rankIdx = hasScore ? sortedTotals.indexOf(item.total) + 1 : 0;
+            const rankClass =
+                hasScore && rankIdx > 0 && totalScoredStudents > 0
+                    ? `${formatOrdinal(rankIdx)} / ${totalScoredStudents}`
+                    : null;
 
             const remarkJson = JSON.stringify({
                 __breakdown: item.cleanBreakdown,
@@ -639,7 +655,7 @@ export async function saveCurriculumScores(payload: {
                         lastEditedAt: new Date(),
                     })
                     .where(eq(results.id, existingRes.id));
-            } else {
+            } else if (hasScore) {
                 await db.insert(results).values({
                     enrollmentId,
                     caScore: item.caTotal.toFixed(2),

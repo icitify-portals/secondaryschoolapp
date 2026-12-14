@@ -331,6 +331,13 @@ export async function getK12ReportData(studentId: number, sessionId: number, ter
             eq(enrollments.semester, parseInt(term))
         ));
 
+        const filteredSubjectResults = subjectResults.filter(
+            (r) =>
+                Number(r.caScore || 0) > 0 ||
+                Number(r.examScore || 0) > 0 ||
+                Number(r.totalScore || 0) > 0
+        );
+
         // 2. Fetch Behavioral Scores
         const { behavioralScores, affectiveTraits } = await import("@/db/schema");
         const behaviors = await db.select({
@@ -369,7 +376,7 @@ export async function getK12ReportData(studentId: number, sessionId: number, ter
 
         return {
             student: studentInfo,
-            results: subjectResults,
+            results: filteredSubjectResults,
             behaviors,
             remarks,
             session: session.name,
