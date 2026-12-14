@@ -80,6 +80,7 @@ interface BranchContextType {
     isK12: boolean;
     schoolSection: SchoolSection;
     loading: boolean;
+    refreshUnits: () => Promise<void>;
 }
 
 const defaultTertiaryAliases: AliasConfig = {
@@ -269,6 +270,7 @@ export function BranchProvider({ children, initialUnitId }: { children: React.Re
                 isK12,
                 schoolSection,
                 loading,
+                refreshUnits: fetchUnits,
             }}
         >
             {children}

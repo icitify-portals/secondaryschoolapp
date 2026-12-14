@@ -24,6 +24,7 @@ import {
     revertClassResultsToNormal,
     toggleStudentResultVisibility,
 } from "@/actions/k12-result-governance";
+import { BranchActivityBanner } from "@/components/BranchActivityBanner";
 
 export default function EditResultPage() {
     const [loadingInit, setLoadingInit] = useState(true);
@@ -223,6 +224,9 @@ export default function EditResultPage() {
                     Go to View &amp; Print Result (PDF)
                 </Link>
             </div>
+
+            {/* Recording Deadline & Calendar Banner (Admin can edit deadline inline) */}
+            <BranchActivityBanner />
 
             {/* Class, Session, Term Selector + Governance Controls */}
             <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-4">
