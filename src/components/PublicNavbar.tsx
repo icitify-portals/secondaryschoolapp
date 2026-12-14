@@ -219,6 +219,20 @@ function DesktopNavItem({ item }: { item: any }) {
 // Main Navbar
 // ────────────────────────────────────────────────────────
 
+function filterPublicMenus(items: any[]): any[] {
+    return items
+        .filter((item) => {
+            if (item.isActive === false) return false;
+            const href = typeof item.href === "string" ? item.href.trim() : "";
+            if (href.startsWith("/admin")) return false;
+            return true;
+        })
+        .map((item) => ({
+            ...item,
+            children: Array.isArray(item.children) ? filterPublicMenus(item.children) : [],
+        }));
+}
+
 export function PublicNavbar() {
     const [primaryMenus, setPrimaryMenus] = useState<any[]>([]);
     const [secondaryMenus, setSecondaryMenus] = useState<any[]>([]);
@@ -229,13 +243,13 @@ export function PublicNavbar() {
     const pathname = usePathname();
 
     useEffect(() => {
-        // Load primary slot
+        // Load primary slot (exclude internal /admin links on public pages)
         getMenusBySlot('primary').then(res => {
-            if (res.success && res.data) setPrimaryMenus(res.data);
+            if (res.success && res.data) setPrimaryMenus(filterPublicMenus(res.data));
         });
         // Load secondary slot (shown as utility strip)
         getMenusBySlot('secondary').then(res => {
-            if (res.success && res.data) setSecondaryMenus(res.data);
+            if (res.success && res.data) setSecondaryMenus(filterPublicMenus(res.data));
         });
 
         const handleScroll = () => setIsScrolled(window.scrollY > 20);
