@@ -94,21 +94,27 @@ export default async function RootLayout({
   let initialUnitId: string | undefined;
 
   try {
-    enabledModules = await getEnabledModules();
-  } catch (e: any) { 
-    if (e?.digest?.includes("DYNAMIC_SERVER_USAGE") || e?.name === "DynamicServerError") throw e;
-  }
+    const [modRes, authRes, cookieRes] = await Promise.all([
+      getEnabledModules().catch((e: any) => {
+        if (e?.digest?.includes("DYNAMIC_SERVER_USAGE") || e?.name === "DynamicServerError") throw e;
+        return {} as Record<string, boolean>;
+      }),
+      auth().catch((e: any) => {
+        if (e?.digest?.includes("DYNAMIC_SERVER_USAGE") || e?.name === "DynamicServerError") throw e;
+        return null;
+      }),
+      cookies().catch((e: any) => {
+        if (e?.digest?.includes("DYNAMIC_SERVER_USAGE") || e?.name === "DynamicServerError") throw e;
+        return null;
+      }),
+    ]);
 
-  try {
-    session = await auth();
-  } catch (e: any) { 
-    if (e?.digest?.includes("DYNAMIC_SERVER_USAGE") || e?.name === "DynamicServerError") throw e;
-  }
-
-  try {
-    const cookieStore = await cookies();
-    initialLang = cookieStore.get("portal-language")?.value || "en";
-    initialUnitId = cookieStore.get("activeUnitId")?.value;
+    enabledModules = modRes || {};
+    session = authRes;
+    if (cookieRes) {
+      initialLang = cookieRes.get("portal-language")?.value || "en";
+      initialUnitId = cookieRes.get("activeUnitId")?.value;
+    }
   } catch (e: any) {
     if (e?.digest?.includes("DYNAMIC_SERVER_USAGE") || e?.name === "DynamicServerError") throw e;
   }

@@ -185,6 +185,47 @@ export const proxy = auth((req: NextRequest) => {
         }
     }
 
+    // ── 7. Fast-path /dashboard role redirect (avoids double RootLayout render) ──
+    if (pathname === "/dashboard" && !req.cookies.get("impersonated_id")?.value) {
+        const authUser = (req as any).auth?.user;
+        if (authUser?.role) {
+            const role = String(authUser.role);
+            const permissions: string[] = Array.isArray(authUser.permissions) ? authUser.permissions : [];
+            let target = "";
+            if (permissions.includes("result_module.manage") && !["admin", "superadmin", "dvc", "icitify_dev"].includes(role)) {
+                target = "/admin/result-module";
+            } else {
+                const roleMap: Record<string, string> = {
+                    superadmin: "/super-admin/dashboard",
+                    icitify_dev: "/super-admin/dashboard",
+                    admin: "/admin/dashboard",
+                    ict_manager: "/admin/dashboard",
+                    ictmanager: "/admin/dashboard",
+                    staff: "/staff/dashboard",
+                    student: "/student",
+                    parent: "/parent/dashboard",
+                    dvc: "/dvc/dashboard",
+                    bursar: "/admin/bursary",
+                    registrar: "/admin/registrar",
+                    admission_officer: "/admin/admission",
+                    record_officer: "/admin/result-module",
+                    "record officer": "/admin/result-module",
+                    recordofficer: "/admin/result-module",
+                    librarian: "/admin/library",
+                    healthadmin: "/healthadmin/dashboard",
+                    fresher: "/fresher",
+                    applicant: "/applicant",
+                    hod: "/admin/hod",
+                    dean: "/admin/dean",
+                };
+                target = roleMap[role] || "";
+            }
+            if (target) {
+                return NextResponse.redirect(new URL(target, req.url));
+            }
+        }
+    }
+
     // ── Response with enriched headers ──
     const response = NextResponse.next({ request: { headers: requestHeaders } });
     response.headers.set("X-RateLimit-Limit", String(maxRequests));

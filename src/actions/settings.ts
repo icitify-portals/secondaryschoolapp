@@ -144,22 +144,65 @@ export async function updateIDCardSettings(data: any) {
     }
 }
 
+const BRANDING_KEYS = [
+    "portal_name", "portal_logo", "school_motto", "school_address",
+    "school_bill_note", "cms_homepage_page_id",
+    "primary_color", "c_o_l_o_r__p_r_i_m_a_r_y",
+    "secondary_color", "c_o_l_o_r__s_e_c_o_n_d_a_r_y",
+    "accent_color", "c_o_l_o_r__a_c_c_e_n_t",
+    "font_family", "f_o_n_t__f_a_m_i_l_y",
+    "sidebar_style", "s_i_d_e_b_a_r__s_t_y_l_e",
+    "layout_density", "l_a_y_o_u_t__d_e_n_s_i_t_y",
+    "dark_mode_default", "d_a_r_k__m_o_d_e__d_e_f_a_u_l_t",
+    "support_email",
+];
+
+let brandingMemCache: { data: any; expiresAt: number } | null = null;
+
 export async function getBrandingSettings() {
+    if (brandingMemCache && Date.now() < brandingMemCache.expiresAt) {
+        return brandingMemCache.data;
+    }
+
     try {
         const cached = await redis.get("cache:branding_settings");
         if (cached) {
-            return JSON.parse(cached);
+            const parsed = JSON.parse(cached);
+            brandingMemCache = { data: parsed, expiresAt: Date.now() + 60_000 };
+            return parsed;
         }
     } catch (e) {
         // Fallback silently if Redis is disconnected or building
     }
 
-    const portalName = await getSettingByKey('portal_name') || 'Academic Portal';
-    const portalLogo = await getSettingByKey('portal_logo') || '';
-    const schoolMotto = await getSettingByKey('school_motto') || '';
-    const schoolAddress = await getSettingByKey('school_address') || '';
-    const schoolBillNote = await getSettingByKey('school_bill_note') || '';
-    const homepagePageId = await getSettingByKey('cms_homepage_page_id') || 'default';
+    const map = new Map<string, string>();
+    try {
+        const [cfgRows, legacyRows] = await Promise.all([
+            db.select().from(systemConfig).where(inArray(systemConfig.key, BRANDING_KEYS)),
+            db.select().from(systemSettings).where(inArray(systemSettings.settingKey, BRANDING_KEYS)),
+        ]);
+        for (const r of legacyRows) {
+            if (r.settingValue !== null && r.settingValue !== undefined) {
+                map.set(r.settingKey, r.settingValue);
+            }
+        }
+        for (const r of cfgRows) {
+            if (r.value !== null && r.value !== undefined) {
+                map.set(r.key, r.isEncrypted ? decrypt(r.value) : r.value);
+            }
+        }
+    } catch (error: any) {
+        if (error?.digest?.includes("DYNAMIC_SERVER_USAGE") || error?.name === "DynamicServerError") throw error;
+        console.error("Failed to batch fetch branding settings:", error);
+    }
+
+    const get = (k: string) => map.get(k) || DEFAULT_SETTINGS[k] || "";
+    const portalName = get("portal_name") || "Academic Portal";
+    const portalLogo = get("portal_logo") || "";
+    const schoolMotto = get("school_motto") || "";
+    const schoolAddress = get("school_address") || "";
+    const schoolBillNote = get("school_bill_note") || "";
+    const homepagePageId = get("cms_homepage_page_id") || "default";
 
     const result = {
         portalName,
@@ -168,23 +211,23 @@ export async function getBrandingSettings() {
         schoolAddress,
         schoolBillNote,
         homepagePageId,
-        // Legacy/Alternative keys for compatibility with various UI components
         INST_NAME: portalName,
         INST_LOGO: portalLogo,
         INST_MOTTO: schoolMotto,
         INST_ADDRESS: schoolAddress,
         SCHOOL_ADDRESS: schoolAddress,
         HOMEPAGE_PAGE_ID: homepagePageId,
-        COLOR_PRIMARY: await getSettingByKey('primary_color') || await getSettingByKey('c_o_l_o_r__p_r_i_m_a_r_y') || '#4f46e5',
-        COLOR_SECONDARY: await getSettingByKey('secondary_color') || await getSettingByKey('c_o_l_o_r__s_e_c_o_n_d_a_r_y') || '#0f172a',
-        COLOR_ACCENT: await getSettingByKey('accent_color') || await getSettingByKey('c_o_l_o_r__a_c_c_e_n_t') || '#6366f1',
-        FONT_FAMILY: await getSettingByKey('font_family') || await getSettingByKey('f_o_n_t__f_a_m_i_l_y') || 'Inter',
-        SIDEBAR_STYLE: await getSettingByKey('sidebar_style') || await getSettingByKey('s_i_d_e_b_a_r__s_t_y_l_e') || 'modern',
-        LAYOUT_DENSITY: await getSettingByKey('layout_density') || await getSettingByKey('l_a_y_o_u_t__d_e_n_s_i_t_y') || 'comfortable',
-        DARK_MODE_DEFAULT: await getSettingByKey('dark_mode_default') || await getSettingByKey('d_a_r_k__m_o_d_e__d_e_f_a_u_l_t') || 'false',
-        supportEmail: await getSettingByKey('support_email') || 'support@institution.edu'
+        COLOR_PRIMARY: get("primary_color") || get("c_o_l_o_r__p_r_i_m_a_r_y") || "#4f46e5",
+        COLOR_SECONDARY: get("secondary_color") || get("c_o_l_o_r__s_e_c_o_n_d_a_r_y") || "#0f172a",
+        COLOR_ACCENT: get("accent_color") || get("c_o_l_o_r__a_c_c_e_n_t") || "#6366f1",
+        FONT_FAMILY: get("font_family") || get("f_o_n_t__f_a_m_i_l_y") || "Inter",
+        SIDEBAR_STYLE: get("sidebar_style") || get("s_i_d_e_b_a_r__s_t_y_l_e") || "modern",
+        LAYOUT_DENSITY: get("layout_density") || get("l_a_y_o_u_t__d_e_n_s_i_t_y") || "comfortable",
+        DARK_MODE_DEFAULT: get("dark_mode_default") || get("d_a_r_k__m_o_d_e__d_e_f_a_u_l_t") || "false",
+        supportEmail: get("support_email") || "support@institution.edu",
     };
 
+    brandingMemCache = { data: result, expiresAt: Date.now() + 60_000 };
     try {
         await redis.set("cache:branding_settings", JSON.stringify(result), "EX", 600);
     } catch (e) {}
@@ -223,7 +266,8 @@ export async function updateBrandingSettings(data: any) {
         }
         
         try {
-            await redis.del("cache:branding_settings");
+            brandingMemCache = null;
+        await redis.del("cache:branding_settings");
         } catch (e) {}
 
         return { success: true };

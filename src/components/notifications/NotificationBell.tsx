@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -64,14 +64,41 @@ function TypeIcon({ type }: { type: NotifItem["type"] }) {
     );
 }
 
+// Module-level shared fetch deduplication so multiple mounted NotificationBell instances
+// (e.g. mobile + desktop headers) share one server request instead of firing duplicates.
+let sharedNotifPromise: Promise<any> | null = null;
+let sharedNotifCache: { data: NotifItem[]; fetchedAt: number } | null = null;
+const NOTIF_DEDUPE_MS = 10_000;
+
+async function fetchUnreadDeduplicated() {
+    if (sharedNotifCache && Date.now() - sharedNotifCache.fetchedAt < NOTIF_DEDUPE_MS) {
+        return { success: true, data: sharedNotifCache.data };
+    }
+    if (!sharedNotifPromise) {
+        sharedNotifPromise = getUnreadNotifications()
+            .then((res) => {
+                if (res.success && res.data) {
+                    sharedNotifCache = { data: res.data as NotifItem[], fetchedAt: Date.now() };
+                }
+                return res;
+            })
+            .finally(() => {
+                sharedNotifPromise = null;
+            });
+    }
+    return sharedNotifPromise;
+}
+
 export function NotificationBell() {
     const router = useRouter();
     const [notifications, setNotifications] = useState<NotifItem[]>([]);
     const [isOpen, setIsOpen] = useState(false);
+    const isOpenRef = useRef(isOpen);
+    isOpenRef.current = isOpen;
 
     const fetchNotifications = useCallback(async () => {
         try {
-            const result = await getUnreadNotifications();
+            const result = await fetchUnreadDeduplicated();
             if (result.success && result.data) {
                 const items = result.data as NotifItem[];
                 setNotifications(items);
@@ -110,6 +137,14 @@ export function NotificationBell() {
 
                     untoasted.forEach((n) => idsToMark.push(n.id));
                     await markAsToasted(idsToMark);
+                    if (sharedNotifCache) {
+                        sharedNotifCache = {
+                            fetchedAt: sharedNotifCache.fetchedAt,
+                            data: sharedNotifCache.data.map((n) =>
+                                idsToMark.includes(n.id) ? { ...n, isToasted: true } : n
+                            ),
+                        };
+                    }
 
                     setNotifications((prev) =>
                         prev.map((n) => (idsToMark.includes(n.id) ? { ...n, isToasted: true } : n))
@@ -124,9 +159,9 @@ export function NotificationBell() {
     useEffect(() => {
         fetchNotifications();
         const intervalId = setInterval(() => {
-            if (document.hidden || isOpen) return;
+            if (document.hidden || isOpenRef.current) return;
             fetchNotifications();
-        }, 30000);
+        }, 45000);
         const onVis = () => {
             if (!document.hidden) fetchNotifications();
         };
@@ -135,7 +170,7 @@ export function NotificationBell() {
             clearInterval(intervalId);
             document.removeEventListener("visibilitychange", onVis);
         };
-    }, [isOpen, fetchNotifications]);
+    }, [fetchNotifications]);
 
     const handleMarkAsRead = async (id: number) => {
         setNotifications((prev) => prev.filter((n) => n.id !== id));

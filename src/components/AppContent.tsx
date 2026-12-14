@@ -15,17 +15,16 @@ const Sidebar = dynamic(() => import("@/components/Sidebar").then((mod) => mod.S
         </aside>
     )
 });
-import { ApplicantSidebar } from "@/components/ApplicantSidebar";
-import BursaryBot from "@/components/BursaryBot";
-import { Toaster } from "sonner";
+const ApplicantSidebar = dynamic(() => import("@/components/ApplicantSidebar").then((m) => m.ApplicantSidebar), { ssr: false });
+const BursaryBot = dynamic(() => import("@/components/BursaryBot"), { ssr: false });
+const AIVoiceCoach = dynamic(() => import("@/components/ai/AIVoiceCoach").then((m) => m.AIVoiceCoach), { ssr: false });
+const IntelligentTutoringSystem = dynamic(() => import("@/components/ai/IntelligentTutoringSystem").then((m) => m.IntelligentTutoringSystem), { ssr: false });
+const CommandPalette = dynamic(() => import("@/components/CommandPalette").then((m) => m.CommandPalette), { ssr: false });
+const PublicNavbar = dynamic(() => import("@/components/PublicNavbar").then((m) => m.PublicNavbar), { ssr: false });
+const PublicFooter = dynamic(() => import("@/components/PublicFooter").then((m) => m.PublicFooter), { ssr: false });
 import { useSession } from "next-auth/react";
-import { AIVoiceCoach } from "@/components/ai/AIVoiceCoach";
-import { AlertTriangle, Lock, GraduationCap, ShieldOff, Ban, EyeOff, Menu, ShieldCheck } from "lucide-react";
-import { PublicNavbar } from "@/components/PublicNavbar";
-import { PublicFooter } from "@/components/PublicFooter";
-import { IntelligentTutoringSystem } from "@/components/ai/IntelligentTutoringSystem";
+import { Lock, GraduationCap, ShieldOff, Ban, EyeOff, Menu } from "lucide-react";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
-import { CommandPalette } from "@/components/CommandPalette";
 import { useBranch } from "@/providers/BranchProvider";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
 

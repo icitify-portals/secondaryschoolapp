@@ -38,9 +38,14 @@ import {
 } from "@/db/schema";
 import { count, eq, desc, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
+import { redis } from "@/lib/redis";
 import ActiveStudentsModal from "./_components/ActiveStudentsModal";
 
 export const dynamic = "force-dynamic";
+
+// Short in-memory fallback cache (30s) on top of Redis (45s) so repeated clicks
+// on Admin Dashboard avoid running 11 live aggregate SQL queries every time.
+const adminDashMemCache = new Map<string, { data: any; expiresAt: number }>();
 
 export default async function AdminDashboardPage() {
     const cookieStore = await cookies();
@@ -64,7 +69,44 @@ export default async function AdminDashboardPage() {
     let branchSummary: { id: number; name: string; code: string; type: string; studentCount: number; classCount: number }[] = [];
     let recentNotifs: { id: number; title: string; message: string; type: string; createdAt: Date | null }[] = [];
 
+    const cacheKey = `cache:admin_dashboard:${activeUnitId || "all"}`;
     try {
+        let cachedPayload: any = null;
+        const memHit = adminDashMemCache.get(cacheKey);
+        if (memHit && Date.now() < memHit.expiresAt) {
+            cachedPayload = memHit.data;
+        } else {
+            try {
+                const raw = await redis.get(cacheKey);
+                if (raw) {
+                    cachedPayload = JSON.parse(raw);
+                    adminDashMemCache.set(cacheKey, { data: cachedPayload, expiresAt: Date.now() + 30_000 });
+                }
+            } catch {
+                // Redis unavailable — fall through to DB
+            }
+        }
+
+        if (cachedPayload) {
+            activeBranchName = cachedPayload.activeBranchName;
+            activeBranchSection = cachedPayload.activeBranchSection;
+            isSecondaryOnly = cachedPayload.isSecondaryOnly;
+            activeAcademicSession = cachedPayload.activeAcademicSession;
+            totalStudents = cachedPayload.totalStudents;
+            totalTeachers = cachedPayload.totalTeachers;
+            totalClassArms = cachedPayload.totalClassArms;
+            totalSubjects = cachedPayload.totalSubjects;
+            totalBranches = cachedPayload.totalBranches;
+            totalParents = cachedPayload.totalParents;
+            totalCollectedNgn = cachedPayload.totalCollectedNgn;
+            pendingBillsCount = cachedPayload.pendingBillsCount;
+            classArmBreakdown = cachedPayload.classArmBreakdown || [];
+            branchSummary = cachedPayload.branchSummary || [];
+            recentNotifs = (cachedPayload.recentNotifs || []).map((n: any) => ({
+                ...n,
+                createdAt: n.createdAt ? new Date(n.createdAt) : null,
+            }));
+        } else {
         const [
             sessionRows,
             allUnits,
@@ -184,6 +226,31 @@ export default async function AdminDashboardPage() {
         }));
 
         recentNotifs = notifRows as any[];
+
+        const toCache = {
+            activeBranchName,
+            activeBranchSection,
+            isSecondaryOnly,
+            activeAcademicSession,
+            totalStudents,
+            totalTeachers,
+            totalClassArms,
+            totalSubjects,
+            totalBranches,
+            totalParents,
+            totalCollectedNgn,
+            pendingBillsCount,
+            classArmBreakdown,
+            branchSummary,
+            recentNotifs,
+        };
+        adminDashMemCache.set(cacheKey, { data: toCache, expiresAt: Date.now() + 30_000 });
+        try {
+            await redis.set(cacheKey, JSON.stringify(toCache), "EX", 45);
+        } catch {
+            // Non-blocking
+        }
+        }
     } catch (error) {
         console.error("Admin dashboard stats fetch error:", error);
     }

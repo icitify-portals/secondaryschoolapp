@@ -130,7 +130,17 @@ const adminMenuItems: MenuItem[] = [
             { name: "Verify Receipt", href: "/verify/receipt" },
         ]
     },
-    { name: "E-Attendance (QR)", icon: ClipboardList, href: "/admin/e-attendance" },
+    {
+        name: "ID Cards & Attendance",
+        icon: ClipboardList,
+        subItems: [
+            { name: "Student & Staff ID Cards", href: "/admin/identity/id-cards" },
+            { name: "Gate QR Scanner (In/Out)", href: "/admin/attendance/kiosk" },
+            { name: "Weekly & Monthly Analytics", href: "/admin/attendance/reports" },
+            { name: "Attendance Policies & Holidays", href: "/admin/attendance/settings" },
+            { name: "E-Attendance (QR)", href: "/admin/e-attendance" },
+        ]
+    },
     { name: "CBT & Quizzes", icon: BrainCircuit, href: "/admin/cbt" },
     { name: "Admissions", icon: UserCheck, href: "/admin/admission" },
     { name: "Complaint Box", icon: MessageSquare, href: "/complaints" },
@@ -171,6 +181,8 @@ const staffMenuItems: MenuItem[] = [
     { name: "Report Cards", icon: FileText, href: "/admin/k12/reports" },
     { name: "Assignments", icon: ClipboardList, href: "/staff/assignments" },
     { name: "Class Dossier", icon: Award, href: "/staff/class-dossier" },
+    { name: "My Staff ID & QR", icon: Shield, href: "/staff/id-card" },
+    { name: "Gate QR Scanner", icon: ClipboardCheck, href: "/admin/attendance/kiosk" },
     { name: "E-Attendance (QR)", icon: ClipboardCheck, href: "/admin/e-attendance" },
     { name: "CBT Quizzes", icon: BrainCircuit, href: "/staff/quizzes" },
     { name: "Weekly Timetable", icon: Calendar, href: "/staff/timetable" },
@@ -682,6 +694,7 @@ export function Sidebar({ enabledModules = {}, mobileOpen = false, onClose }: {
                             ) : item.href ? (
                                 <Link
                                     href={item.href}
+                                    prefetch={false}
                                     className={linkClassName}
                                 >
                                     <item.icon className={iconClassName} />
@@ -700,6 +713,7 @@ export function Sidebar({ enabledModules = {}, mobileOpen = false, onClose }: {
                                         <Link
                                             key={sub.name}
                                             href={sub.href}
+                                            prefetch={false}
                                             className={cn(
                                                 "block px-3 py-1.5 text-[11px] font-bold rounded-lg transition-all",
                                                 pathname === sub.href
@@ -720,6 +734,7 @@ export function Sidebar({ enabledModules = {}, mobileOpen = false, onClose }: {
             <div className="p-4 mt-auto space-y-1 relative z-10 border-t border-white/10">
                 <Link
                     href="/"
+                    prefetch={false}
                     className={cn(
                         "flex items-center gap-3 px-3 py-2 rounded-xl transition-all font-semibold text-sm group",
                         pathname === "/"
@@ -732,6 +747,7 @@ export function Sidebar({ enabledModules = {}, mobileOpen = false, onClose }: {
                 </Link>
                 <Link
                     href="/notifications"
+                    prefetch={false}
                     className={cn(
                         "flex items-center gap-3 px-3 py-2 rounded-xl transition-all font-semibold text-sm group",
                         pathname === "/notifications"
@@ -744,6 +760,7 @@ export function Sidebar({ enabledModules = {}, mobileOpen = false, onClose }: {
                 </Link>
                 <Link
                     href="/account"
+                    prefetch={false}
                     className={cn(
                         "flex items-center gap-3 px-3 py-2 rounded-xl transition-all font-semibold text-sm group",
                         pathname === "/account"
@@ -756,6 +773,7 @@ export function Sidebar({ enabledModules = {}, mobileOpen = false, onClose }: {
                 </Link>
                 <Link
                     href="/profile"
+                    prefetch={false}
                     className={cn(
                         "flex items-center gap-3 px-3 py-2 rounded-xl transition-all font-semibold text-sm group",
                         pathname === "/profile"

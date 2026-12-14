@@ -142,6 +142,15 @@ const nextConfig = {
     ignoreBuildErrors: true,
   },
   experimental: {
+    optimizePackageImports: [
+      'lucide-react',
+      'date-fns',
+      'recharts',
+      '@radix-ui/react-popover',
+      '@radix-ui/react-dialog',
+      '@radix-ui/react-dropdown-menu',
+      '@radix-ui/react-tabs',
+    ],
     serverActions: {
       bodySizeLimit: '5mb',
     },
