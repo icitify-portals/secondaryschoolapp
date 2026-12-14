@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
 import { useBranch } from "@/providers/BranchProvider";
-import { updateBranchEnvironment } from "@/actions/institutional_units";
+import { updateUnitEnvironmentSettings } from "@/actions/institutional_units";
 import { AlertTriangle, Calendar, Clock, Pencil, Save, Sparkles, X, Settings } from "lucide-react";
 
 const ADMIN_ROLES = new Set(["admin", "superadmin", "super_admin", "registrar", "dvc", "icitify_dev"]);
@@ -55,7 +55,7 @@ export function BranchActivityBanner() {
         }
         setSaving(true);
         try {
-            const res = await updateBranchEnvironment(activeUnit.id, {
+            const res = await updateUnitEnvironmentSettings(activeUnit.id, {
                 calendar: {
                     ...cal,
                     recordingDeadlineDate: deadlineDate,
